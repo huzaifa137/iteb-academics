@@ -400,6 +400,12 @@
 
         <!-- === LOGIN FORM – everything original: action, CSRF, ids, dynamic labels, password toggle, AJAX === -->
         <form class="login-form" id="loginForm" action="{{ route('auth-user-check') }}" method="POST">
+            @if(session('fail'))
+                <div class="alert alert-warning" role="alert">{{ session('fail') }}</div>
+            @endif
+            @if(session('info'))
+                <div class="alert alert-info" role="alert">{{ session('info') }}</div>
+            @endif
             @csrf
             <input type="hidden" name="role" id="login_role" value="student">
 

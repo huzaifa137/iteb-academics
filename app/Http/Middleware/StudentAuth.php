@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Helpers\PermissionHelper;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Session;
@@ -23,6 +25,46 @@ class StudentAuth
         if (!session()->has('LoggedStudent')) {
             Session::put('url.intended', $request->url());
             return redirect('/users/login')->with('fail', 'You must be logged in');
+        }
+
+        $user = User::query()->find(session('LoggedStudent'));
+        if (!$user) {
+            abort(403, 'Your account could not be verified.');
+        }
+
+        if ($user->user_role === 'admin') {
+            if ($user->must_change_password) {
+                return redirect()->route('users.first-login-password');
+            }
+
+            if (
+                !$user->is_super_admin
+                && !PermissionHelper::canAccessRequest($user->id, $request)
+            ) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'You do not have permission to access this module.',
+                    ], 403);
+                }
+
+                abort(403, 'You do not have permission to access this module.');
+            }
+        } elseif (
+            !in_array($request->path(), [
+                'student/profile',
+                'student/edit-student-profile',
+                'students/timetable',
+            ], true)
+            && $request->path() !== 'student/dashboard'
+            && !str_starts_with($request->path(), 'student/dashboard/')
+        ) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'You do not have permission to access this module.',
+                ], 403);
+            }
+
+            abort(403, 'You do not have permission to access this module.');
         }
 
         if (session()->has('LoggedStudent') && ($request->path() == 'users/login' || $request->path() == 'users/register' || $request->routeIs('auth-user-check'))) {

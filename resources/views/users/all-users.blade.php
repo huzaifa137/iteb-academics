@@ -3,7 +3,8 @@ use App\Http\Controllers\Helper;
 ?>
 @extends('layouts-side-bar.master')
 @section('content')
-    <div class="side-app">
+    <div class="side-app role-management-theme">
+        @include('layouts.role-management-theme')
 
         <style>
             .user-dropdown {
@@ -29,6 +30,43 @@ use App\Http\Controllers\Helper;
             .dataTables_filter {
                 float: right !important;
                 text-align: right !important;
+            }
+
+            .password-input-wrap {
+                position: relative;
+            }
+
+            .password-input-wrap input {
+                padding-right: 44px;
+            }
+
+            .password-visibility-toggle {
+                align-items: center;
+                background: transparent;
+                border: 0;
+                color: #526373;
+                cursor: pointer;
+                display: flex;
+                justify-content: center;
+                padding: 6px;
+                position: absolute;
+                right: 8px;
+                top: 50%;
+                transform: translateY(-50%);
+            }
+
+            .password-visibility-toggle svg {
+                height: 19px;
+                width: 19px;
+            }
+
+            .password-visibility-toggle .eye-closed,
+            .password-visibility-toggle[aria-pressed="true"] .eye-open {
+                display: none;
+            }
+
+            .password-visibility-toggle[aria-pressed="true"] .eye-closed {
+                display: block;
             }
         </style>
 
@@ -62,6 +100,30 @@ use App\Http\Controllers\Helper;
                                         <input type="tel" id="phonenumber" name="phonenumber" class="form-control"
                                             placeholder="Enter phone number">
                                     </div>
+                                    <div class="form-group">
+                                        <label class="form-label" for="password">Temporary Password</label>
+                                        <div class="password-input-wrap">
+                                            <input type="password" id="password" name="password" class="form-control"
+                                                autocomplete="new-password" placeholder="Set a temporary password" required>
+                                            <button type="button" class="password-visibility-toggle"
+                                                aria-label="Show password" aria-controls="password" aria-pressed="false">
+                                                <svg class="eye-open" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                                                    <circle cx="12" cy="12" r="3" />
+                                                </svg>
+                                                <svg class="eye-closed" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                                    <path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8" />
+                                                    <path d="M9.9 5.2A10.7 10.7 0 0112 5c6.4 0 10 7 10 7a15.7 15.7 0 01-4 4.7M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7c1.2 0 2.3-.2 3.3-.6" />
+                                                </svg>
+                                            </button>
+                                        </div>
+                                        <small class="form-text text-muted">
+                                            Use 6+ characters with uppercase and lowercase letters, a number, and a
+                                            special character. The user must change it at first login.
+                                        </small>
+                                    </div>
                                 </div>
 
                                 <div class="col-lg-6 col-md-12">
@@ -77,11 +139,33 @@ use App\Http\Controllers\Helper;
                                         <input type="text" id="email" name="email" class="form-control"
                                             placeholder="Enter user email">
                                     </div>
+                                    <div class="form-group">
+                                        <label class="form-label" for="password_confirmation">Confirm Temporary Password</label>
+                                        <div class="password-input-wrap">
+                                            <input type="password" id="password_confirmation" name="password_confirmation"
+                                                class="form-control" autocomplete="new-password"
+                                                placeholder="Confirm temporary password" required>
+                                            <button type="button" class="password-visibility-toggle"
+                                                aria-label="Show password" aria-controls="password_confirmation"
+                                                aria-pressed="false">
+                                                <svg class="eye-open" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                                                    <circle cx="12" cy="12" r="3" />
+                                                </svg>
+                                                <svg class="eye-closed" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                                    <path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8" />
+                                                    <path d="M9.9 5.2A10.7 10.7 0 0112 5c6.4 0 10 7 10 7a15.7 15.7 0 01-4 4.7M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7c1.2 0 2.3-.2 3.3-.6" />
+                                                </svg>
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="col-lg-12 col-md-12">
                                     <div class="form-group mt-3">
-                                        <label class="form-label">Attach Roles to users</label>
+                                        <label class="form-label">Assign at least one role to this user</label>
                                         <div class="row">
                                             @foreach ($roles as $role)
                                                 <div class="col-md-4">
@@ -132,29 +216,18 @@ use App\Http\Controllers\Helper;
                             </thead>
                             <tbody>
 
-                                @php
-                                    $statusConfig = [
-                                        10 => ['label' => 'Active', 'class' => 'text-success', 'icon' => 'fas fa-check-circle'],
-                                        0 => ['label' => 'Banned', 'class' => 'text-danger', 'icon' => 'fas fa-ban'],
-                                        8 => ['label' => 'Locked', 'class' => 'text-warning', 'icon' => 'fas fa-lock'],
-                                        9 => ['label' => 'Suspended', 'class' => 'text-secondary', 'icon' => 'fas fa-user-slash'],
-                                    ];
-                                @endphp
-
                                 @forelse ($users as $key => $user)
                                     <tr>
                                         <td style="width:1px;">{{ $key + 1 }}</td>
                                         <td class="fw-bold">{{ @$user->username }}</td>
-                                        <td class="fw-bold">{{ @$user->firstname }}</td>
+                                        <td class="fw-bold">{{ $user->firstname ?: $user->name }}</td>
                                         <td class="fw-bold">{{ @$user->gender }}</td>
                                         <td class="fw-bold">{{ @$user->phonenumber }}</td>
 
                                         <td>
-                                            @php
-                                                $status = $statusConfig[$user->account_status] ?? ['label' => 'Unknown', 'class' => 'text-muted', 'icon' => 'fas fa-question-circle'];
-                                            @endphp
-                                            <span class="{{ $status['class'] }}">
-                                                <i class="{{ $status['icon'] }}"></i> {{ $status['label'] }}
+                                            <span class="{{ $user->is_active ? 'text-success' : 'text-danger' }}">
+                                                <i class="fas {{ $user->is_active ? 'fa-check-circle' : 'fa-ban' }}"></i>
+                                                {{ $user->is_active ? 'Active' : 'Disabled' }}
                                             </span>
                                         </td>
 
@@ -166,7 +239,7 @@ use App\Http\Controllers\Helper;
                                             &nbsp;
 
                                             <a href="javascript:void(0);" class="btn btn-sm btn-outline-info btn-change-status"
-                                                data-id="{{ $user->id }}" data-status="{{ $user->account_status }}"
+                                                data-id="{{ $user->id }}" data-status="{{ $user->is_active ? 1 : 0 }}"
                                                 title="Change Status">
                                                 <i class="fas fa-sync-alt"></i>
                                             </a>
@@ -230,7 +303,7 @@ use App\Http\Controllers\Helper;
 
                         .role-title {
                             font-size: 1.25rem;
-                            color: #2d9eef;
+                            color: #14532d;
                             font-weight: 600;
                             margin-bottom: 5px;
                         }
@@ -294,7 +367,7 @@ use App\Http\Controllers\Helper;
                         .user-chip {
                             display: inline-flex;
                             align-items: center;
-                            background-color: #2d9eef;
+                            background-color: #198754;
                             color: white;
                             padding: 6px 12px;
                             border-radius: 20px;
@@ -305,7 +378,7 @@ use App\Http\Controllers\Helper;
                         }
 
                         .user-chip:hover {
-                            background-color: #248ad6;
+                            background-color: #14532d;
                         }
 
                         .btn-remove-user {
@@ -361,13 +434,13 @@ use App\Http\Controllers\Helper;
                                         style="max-height: 200px; overflow-y: auto; display: none;"
                                         data-role-id="{{ $role->id }}">
                                         <input type="text" class="form-control mb-2 user-search-input"
-                                            placeholder="Search users in role..." style="border: 1.5px solid blue;">
+                                            placeholder="Search users in role..." style="border: 1.5px solid #198754;">
 
                                         <div class="user-list">
                                             @foreach ($users as $user)
                                                 <a href="#" class="dropdown-item user-item" data-user-id="{{ $user->id }}"
-                                                    data-user-name="{{ $user->firstname }} ({{ $user->email }})">
-                                                    {{ $user->firstname }} ({{ $user->email }})
+                                                    data-user-name="{{ $user->firstname ?: $user->name }} ({{ $user->email }})">
+                                                    {{ $user->firstname ?: $user->name }} ({{ $user->email }})
                                                 </a>
                                             @endforeach
                                         </div>
@@ -381,7 +454,7 @@ use App\Http\Controllers\Helper;
                                         <div class="user-chip-container">
                                             @foreach ($role->users as $user)
                                                 <div class="user-chip" data-role-id="{{ $role->id }}" data-user-id="{{ $user->id }}">
-                                                    {{ $user->firstname }} ({{ $user->email }})
+                                                    {{ $user->firstname ?: $user->name }} ({{ $user->email }})
                                                     <button class="btn-remove-user" title="Remove User">
                                                         <i class="fas fa-times"></i>
                                                     </button>
@@ -437,10 +510,8 @@ use App\Http\Controllers\Helper;
                                 <div class="form-group">
                                     <label for="newStatus">Select New Status</label>
                                     <select id="newStatus" class="form-control">
-                                        <option value="10">Active</option>
-                                        <option value="0">Banned</option>
-                                        <option value="8">Locked</option>
-                                        <option value="9">Suspended</option>
+                                        <option value="1">Active</option>
+                                        <option value="0">Disabled</option>
                                     </select>
                                 </div>
                             </div>
@@ -463,6 +534,16 @@ use App\Http\Controllers\Helper;
 
     <script>
         $(document).ready(function () {
+            $('.password-visibility-toggle').on('click', function () {
+                const input = document.getElementById($(this).attr('aria-controls'));
+                const showPassword = input.type === 'password';
+
+                input.type = showPassword ? 'text' : 'password';
+                $(this)
+                    .attr('aria-pressed', showPassword ? 'true' : 'false')
+                    .attr('aria-label', showPassword ? 'Hide password' : 'Show password');
+            });
+
             $('#createSchoolTeacher').on('submit', function (e) {
                 e.preventDefault();
 
@@ -475,7 +556,14 @@ use App\Http\Controllers\Helper;
                 $form.find('.invalid-feedback').remove();
 
                 let isValid = true;
-                const requiredFields = ['username', 'firstname', 'phonenumber', 'email'];
+                const requiredFields = [
+                    'username',
+                    'firstname',
+                    'phonenumber',
+                    'email',
+                    'password',
+                    'password_confirmation'
+                ];
 
                 // Front-end required validation
                 requiredFields.forEach(function (field) {
@@ -494,6 +582,18 @@ use App\Http\Controllers\Helper;
                         icon: 'error',
                         title: 'Incomplete Form',
                         text: 'Please fill in all required fields before submitting.'
+                    });
+                    return;
+                }
+
+                if ($form.find('[name="password"]').val() !== $form.find('[name="password_confirmation"]').val()) {
+                    const confirmation = $form.find('[name="password_confirmation"]');
+                    confirmation.addClass('is-invalid');
+                    confirmation.after('<div class="invalid-feedback">Passwords do not match.</div>');
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Password Mismatch',
+                        text: 'Please make sure both password fields match.'
                     });
                     return;
                 }

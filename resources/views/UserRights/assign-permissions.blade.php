@@ -1,708 +1,370 @@
-<?php
-use App\Http\Controllers\Helper; 
-?>
 @extends('layouts-side-bar.master')
+
 @section('content')
-    <div class="side-app">
+    <div class="side-app role-management-theme">
+        @include('layouts.role-management-theme')
 
         <div class="row">
-            <div class="col-lg-12 col-xl-12 col-md-12 col-sm-12">
-                <div class="card bg-primary">
+            <div class="col-12">
+                <div class="card">
                     <div class="card-header">
                         @include('layouts.user-rights-headers')
                     </div>
-                    <br>
-                    <div class="bg-info d-flex justify-content-between align-items-center px-3 py-2">
-                        <h3 class="text-white mb-0">All User Permission Features</h3>
-                        <div id="manage-users-role" class="text-white">
-                           <a href="{{ route('add-users') }}" class="btn btn-light">
-                                <i class="fa fa-user-shield mr-2"></i> Manage All Users
-                            </a>
-                        </div>
+                    <div class="card-header bg-primary text-white">
+                        <h4 class="mb-0">Assign System Rights to Roles</h4>
                     </div>
+                    <div class="card-body">
+                        @forelse ($roles as $role)
+                            @php
+                                $roleId = 'role_' . $role->id;
+                                $checkedFeatures = collect($permissionsByRole[$role->id] ?? [])
+                                    ->filter(fn($permission) => $permission->is_marked)
+                                    ->pluck('feature')
+                                    ->all();
+                                $assignedUserIds = $role->users->pluck('id')->all();
+                            @endphp
 
-                    <br>
-
-                    <div class="card-header bg-dark text-white">
-                        <h4 class="mb-0"><i class="fas fa-shield-halved me-2"></i> Set Permissions Per Role</h4>
-                    </div>
-
-                    <link rel="stylesheet"
-                        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-
-                    <div class="container mt-5">
-                        <div class="card shadow-sm border-0">
-                            <ul class="list-group list-group-flush">
-                                @foreach ($roles as $role)
-                                    <li
-                                        class="list-group-item d-flex flex-column flex-md-row justify-content-between align-items-md-center py-4 px-4 bg-light">
-                                        <div class="col-md-3 col-sm-12 mb-3 mb-md-0">
-                                            <h4 class="fw-bold text-primary mb-0"><i class="fas fa-crown me-2"></i>
-                                                {{$role->name}}</h4>
-                                        </div>
-
-                                        <div class="col-md-6 col-sm-12 mb-3 mb-md-0 d-flex flex-wrap align-items-center">
-                                            <h6 class="text-muted me-3 mb-2 pb-2">User Access Controls:</h6>
-                                            <div class="d-flex flex-wrap">
-                                                @foreach ($rolePermissions[$role->id] ?? [] as $permission)
-                                                    <span
-                                                        class="badge bg-primary text-white rounded-pill d-inline-flex align-items-center px-3 py-2 me-2 mb-2 shadow-sm"
-                                                        style="font-size: 0.95rem; line-height: 1.2;">
-                                                        <span class="me-2">
-                                                            {{ ucfirst(Helper::item_md_name($permission->permission_id)) }} ->
-                                                            <span class="text-warning">Scope:</span>
-                                                            {{ ucfirst($permission->permission_scope) }}
-                                                        </span>
-                                                        <button type="button"
-                                                            class="border-0 bg-transparent text-white p-0 m-0 d-flex align-items-center justify-content-center remove-permission"
-                                                            data-role-id="{{ $role->id }}"
-                                                            data-feature="{{ $permission->permission_id }}"
-                                                            data-scope="{{ $permission->permission_scope }}">
-                                                            &nbsp;<i class="fa fa-trash"
-                                                                style="font-size: 0.85rem; color: rgb(178, 84, 84);"
-                                                                aria-hidden="true"></i>&nbsp;
-                                                        </button>
-                                                    </span> &nbsp; &nbsp;
+                            <section class="card border mb-4">
+                                <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0 text-success">{{ $role->name }}</h5>
+                                </div>
+                                <div class="card-body">
+                                    <form class="permission-form" data-role-id="{{ $role->id }}">
+                                        @csrf
+                                        @if ($permissions->isNotEmpty())
+                                            {{-- phones only: the table header is hidden there, so these keep the "select all" boxes --}}
+                                            <div class="rights-mobile-bar d-md-none">
+                                                <label class="rights-mobile-item">
+                                                    <input type="checkbox" class="select-all-rows" aria-label="Select all module rights">
+                                                    <span>All</span>
+                                                </label>
+                                                @foreach (['add', 'view', 'edit', 'delete'] as $action)
+                                                    <label class="rights-mobile-item">
+                                                        <input type="checkbox" class="select-all-action"
+                                                            data-action="{{ $action }}"
+                                                            aria-label="Select all {{ $action }} rights">
+                                                        <span>{{ ucfirst($action) }}</span>
+                                                    </label>
                                                 @endforeach
                                             </div>
-                                        </div>
 
-                                        <div class="col-md-3 col-sm-12 text-md-end">
-                                            <div class="dropdown">
-                                                <button class="btn btn-outline-primary dropdown-toggle" type="button"
-                                                    id="dropdownAdminList{{ $role->id }}" data-bs-toggle="dropdown"
-                                                    aria-expanded="false">
-                                                    <i class="fas fa-plus-circle me-1"></i>Add Permission
-                                                </button>
-
-                                                <ul class="dropdown-menu dropdown-menu-end shadow-sm"
-                                                    aria-labelledby="dropdownAdminList{{ $role->id }}">
-                                                    <li>
-                                                        <h6 class="dropdown-header">Available Permissions</h6>
-                                                    </li>
-                                                    @foreach ($permissions as $permission)
-                                                        <li>
-                                                            <form action="{{ route('storeRolePermissions', $role->id) }}"
-                                                                method="POST" id="role-permission-form-{{ $role->id }}">
-                                                                @csrf
-                                                                <input type="hidden" name="permissions[]"
-                                                                    value="{{ $permission->name }}">
-                                                                <input type="hidden" name="permissions_scope[]"
-                                                                    value="{{ $permission->scope }}">
-                                                                <a class="dropdown-item add-permission" href="#"
-                                                                    data-role-id="{{ $role->id }}"
-                                                                    data-permission-name="{{ $permission->name }}"
-                                                                    data-permission-scope="{{ $permission->scope }}">
-                                                                    <i class="fas fa-lock me-2"></i>
-                                                                    {{ ucfirst(Helper::item_md_name($permission->name)) }} -
-                                                                    {{ ucfirst($permission->scope) }}
-                                                                </a>
-                                                            </form>
-                                                        </li>
-                                                    @endforeach
-                                                </ul>
-
-                                            </div>
-                                        </div>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    </div>
-
-                    <div class="card-header bg-dark text-white">
-                        <h4 class="mb-0"><i class="fas fa-shield-halved me-2"></i> Set Permission Access</h4>
-                    </div>
-
-                    <link rel="stylesheet"
-                        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-
-                    <div class="container mt-5">
-                        <div class="shadow-sm border-0">
-                            <ul class="list-group">
-                                @foreach ($roles as $role)
-                                    @php
-                                        $roleId = 'role_' . $role->id;
-                                    @endphp
-
-                                    <li class="list-group-item mb-4 py-3 rounded border border-primary bg-white"
-                                        id="{{ $roleId }}">
-
-                                        <div class="col-md-12 col-sm-12 mb-3 mb-md-0">
-                                            <h4 class="fw-bold text-primary mb-3">
-                                                <i class="fas fa-crown me-2"></i> {{ $role->name }}
-                                            </h4>
-                                        </div>
-
-                                        <form class="permission-form" data-role="{{ $roleId }}" data-role-id="{{ $role->id }}">
-                                            @csrf
-                                            <div class="card-body p-0">
-                                                @if ($permissions->isNotEmpty())
-                                                    <div class="table-responsive">
-                                                        <table class="table  table-bordered align-middle mb-0">
-                                                            <thead class="table-light">
-                                                                <tr>
-                                                                    <th class="text-center">
-                                                                        <input type="checkbox" class="select-all-rows"
-                                                                            data-role="{{ $roleId }}">
-                                                                    </th>
-                                                                    <th>Permission Name</th>
-                                                                    <th class="text-center">Scope</th>
-                                                                    @foreach(['add', 'view', 'edit', 'delete'] as $action)
-                                                                        <th class="text-center">
-                                                                            <input type="checkbox" class="select-all-action"
-                                                                                data-role="{{ $roleId }}" data-action="{{ $action }}">
-                                                                            {{ ucfirst($action) }}
-                                                                        </th>
-                                                                    @endforeach
-                                                                    <th class="text-center">Actions</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                @foreach ($permissions as $permission)
-                                                                    <tr class="permission-row" data-role="{{ $roleId }}">
-                                                                        <td class="text-center">
-                                                                            <input type="checkbox" class="select-row"
-                                                                                data-role="{{ $roleId }}">
-                                                                        </td>
-                                                                        <td>{{ ucfirst(Helper::item_md_name($permission->name)) }}</td>
-                                                                        <td class="text-center">{{ ucfirst($permission->scope) }}</td>
-
-                                                                        @foreach (['add', 'view', 'edit', 'delete'] as $action)
-                                                                            @php
-                                                                                $featureKey = "{$action}_{$permission->name}";
-                                                                                $roleNumericId = $role->id;
-                                                                                $isChecked = false;
-
-                                                                                if (isset($permissionsByRole[$roleNumericId])) {
-                                                                                    foreach ($permissionsByRole[$roleNumericId] as $perm) {
-                                                                                        if ($perm->feature === $featureKey && $perm->is_marked) {
-                                                                                            $isChecked = true;
-                                                                                            break;
-                                                                                        }
-                                                                                    }
-                                                                                }
-                                                                            @endphp
-                                                                            <td class="text-center">
-                                                                                <input type="checkbox"
-                                                                                    class="form-check-input permission-checkbox"
-                                                                                    name="permissions[]" value="{{ $featureKey }}"
-                                                                                    data-scope="{{ $permission->scope }}"
-                                                                                    data-role="{{ $roleId }}" data-action="{{ $action }}" {{ $isChecked ? 'checked' : '' }}>
-                                                                            </td>
-                                                                        @endforeach
-
-                                                                        <td class="text-center">
-                                                                            <button type="button"
-                                                                                class="btn btn-sm btn-primary btn-save-permission">
-                                                                                <i class="fas fa-save"></i>
-                                                                            </button>
-                                                                        </td>
-                                                                    </tr>
+                                            <div class="table-responsive">
+                                                <table class="table table-bordered align-middle mb-0 rights-table">
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th class="text-center">
+                                                                <input type="checkbox" class="select-all-rows"
+                                                                    aria-label="Select all module rights">
+                                                            </th>
+                                                            <th>System Module</th>
+                                                            @foreach (['add', 'view', 'edit', 'delete'] as $action)
+                                                                <th class="text-center">
+                                                                    <input type="checkbox" class="select-all-action"
+                                                                        data-action="{{ $action }}"
+                                                                        aria-label="Select all {{ $action }} rights">
+                                                                    {{ ucfirst($action) }}
+                                                                </th>
+                                                            @endforeach
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach ($permissions as $module)
+                                                            <tr>
+                                                                <td class="text-center rights-select">
+                                                                    <input type="checkbox" class="select-row"
+                                                                        aria-label="Select all rights for {{ $module->label }}">
+                                                                </td>
+                                                                <td class="rights-module">{{ $module->label }}</td>
+                                                                @foreach (['add', 'view', 'edit', 'delete'] as $action)
+                                                                    @php($featureKey = $action . '_' . $module->key)
+                                                                    <td class="text-center rights-cell" data-label="{{ ucfirst($action) }}">
+                                                                        <input type="checkbox"
+                                                                            class="form-check-input permission-checkbox"
+                                                                            name="permissions[]"
+                                                                            value="{{ $featureKey }}"
+                                                                            data-action="{{ $action }}"
+                                                                            {{ in_array($featureKey, $checkedFeatures, true) ? 'checked' : '' }}>
+                                                                    </td>
                                                                 @endforeach
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-
-                                                    <div class="text-end mt-3">
-                                                        <button type="submit" class="btn btn-success save-all-permissions">
-                                                            <i class="fas fa-save me-1"></i> Save All Permissions
-                                                        </button>
-                                                    </div>
-                                                @else
-                                                    <div class="alert alert-warning text-center my-3" role="alert">
-                                                        <i class="fas fa-exclamation-triangle me-2"></i> No permissions found to
-                                                        display.
-                                                    </div>
-                                                @endif
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
                                             </div>
-                                        </form>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    </div>
-
-                    <div class="card-header bg-dark text-white">
-                        <h4 class="mb-0" href="#manage-users-role"><i class="fa fa-user-shield mr-2"></i> Manage Users Per
-                            Role</h4>
-                    </div>
-
-                    <link rel="stylesheet"
-                        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-
-                    <div class="container mt-5">
-                        <div class="container mt-5">
-                            @foreach ($roles as $role)
-                                <div class="card shadow-sm border-0 mb-4">
-                                    <div
-                                        class="card-header bg-light py-4 px-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center">
-                                        <h4 class="fw-bold text-primary mb-3 mb-md-0">
-                                            <i class="fas fa-crown me-2"></i> {{ $role->name }} (<span
-                                                class="user-count">{{ $role->users->count() }}</span>)
-                                        </h4>
-                                        <div class="d-flex align-items-center">
-                                            <button class="btn btn-outline-primary me-2" type="button" data-bs-toggle="collapse"
-                                                data-bs-target="#usersCollapse{{ $role->id }}" aria-expanded="true"
-                                                aria-controls="usersCollapse{{ $role->id }}">
-                                                <i class="fas fa-users me-1"></i> <span class="collapse-text">Hide Users</span>
-                                            </button> &nbsp;
-                                            <div class="dropdown ms-2">
-                                                <button class="btn btn-primary dropdown-toggle" type="button"
-                                                    id="dropdownAddUser{{ $role->id }}" data-bs-toggle="dropdown"
-                                                    aria-expanded="false">
-                                                    <i class="fas fa-user-plus me-1"></i> Add User to Role
+                                            <div class="text-end mt-3 rights-save">
+                                                <button type="submit" class="btn btn-success">
+                                                    <i class="fas fa-save me-1"></i> Save Rights
                                                 </button>
-                                                <ul class="dropdown-menu dropdown-menu-end shadow-sm"
-                                                    aria-labelledby="dropdownAddUser{{ $role->id }}">
-                                                    <li>
-                                                        <h6 class="dropdown-header">Available Users</h6>
-                                                    </li>
-                                                    @foreach ($users as $user)
-                                                        <li>
-                                                            <a class="dropdown-item add-user-to-role" href="#"
-                                                                data-role-id="{{ $role->id }}" data-user-id="{{ $user->id }}">
-                                                                <i class="fas fa-user me-2"></i> {{ $user->name }}
-                                                                ({{ $user->email }})
-                                                            </a>
-                                                        </li>
-                                                    @endforeach
-                                                </ul>
                                             </div>
+                                        @else
+                                            <div class="alert alert-warning mb-0" role="alert">
+                                                No system modules are configured for role rights.
+                                            </div>
+                                        @endif
+                                    </form>
+
+                                    <hr>
+
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+                                        <h6 class="mb-2">Users assigned to this role</h6>
+                                        <div class="d-flex gap-2 user-add-box">
+                                            <select class="form-select add-user-select" aria-label="Select a user">
+                                                <option value="">Select a system user</option>
+                                                @foreach ($users as $user)
+                                                    @if (!in_array($user->id, $assignedUserIds))
+                                                        <option value="{{ $user->id }}">
+                                                            {{ $user->firstname ?: $user->name }} ({{ $user->email }})
+                                                        </option>
+                                                    @endif
+                                                @endforeach
+                                            </select>
+                                            <button type="button" class="btn btn-success add-user-to-role"
+                                                data-role-id="{{ $role->id }}">
+                                                Add User
+                                            </button>
                                         </div>
                                     </div>
 
-                                    <div class="collapse show" id="usersCollapse{{ $role->id }}">
-                                        <div class="card-body bg-light-subtle">
-                                            <h5 class="mb-3 text-secondary"><i class="fas fa-user-friends me-2"></i> Users in
-                                                this role</h5>
-                                            @if ($role->users->count() > 0)
-                                                <div class="d-flex flex-wrap">
-                                                    @foreach ($role->users as $user) &nbsp; &nbsp;
-                                                        <div class="user-card me-3 mb-3">
-                                                            <div class="card">
-                                                                <div
-                                                                    class="card-body py-2 px-3 bg-transparent d-flex justify-content-between align-items-center">
-                                                                    @if ($user->user_role == 5)
-                                                                                                            <?php
-                                                                        $teacher = DB::table('teachers')->where('id', $user->username)->first();
-                                                                                                                                                                                                                                                                                                                                                                                                                    ?>
-                                                                                                            <h6 class="mb-0">{{ $teacher->surname }}</h6>
-                                                                                                            <small class="text-muted">{{ $user->email }}</small>
-                                                                    @elseif ($user->user_role == 0)
-                                                                        <h6 class="mb-0">{{ $user->username }}</h6>
-                                                                        <small class="text-muted">{{ $user->email }}</small>
-                                                                    @endif
-                                                                    &nbsp;
-                                                                    <button class="btn btn-danger delete-user"
-                                                                        data-user-id="{{ $user->id }}" data-role-id="{{ $role->id }}">
-                                                                        <i class="fas fa-trash-alt"></i>
-                                                                    </button>
-
-                                                                    </button>
-
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    @endforeach
-                                                </div>
-                                            @else
-                                                <p class="text-muted fst-italic mb-0">No users assigned to this role yet.</p>
-                                            @endif
-                                        </div>
-                                    </div>
-
+                                    @forelse ($role->users as $user)
+                                        <span class="badge rounded-pill user-chip me-2 mb-2">
+                                            {{ $user->firstname ?: $user->name }} ({{ $user->email }})
+                                            <button type="button" class="btn-remove-user ms-2"
+                                                data-role-id="{{ $role->id }}" data-user-id="{{ $user->id }}"
+                                                aria-label="Remove user from role">
+                                                <i class="fas fa-times"></i>
+                                            </button>
+                                        </span>
+                                    @empty
+                                        <p class="text-muted mb-0">No users assigned to this role yet.</p>
+                                    @endforelse
                                 </div>
-                            @endforeach
-                        </div>
+                            </section>
+                        @empty
+                            <div class="alert alert-success mb-0">Create a role before assigning rights.</div>
+                        @endforelse
                     </div>
-
                 </div>
             </div>
         </div>
     </div>
-    </div>
-    </div>
-    </div>
-    </div>
-    </div>
 
     <style>
-        .delete-user {
-            padding: 2px 4px;
-            font-size: 10px;
-            line-height: 1;
-            height: 24px;
-            width: 24px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
+        .role-management-theme .add-user-select {
+            min-width: 260px;
         }
 
-        .delete-user i {
-            font-size: 12px;
+        .role-management-theme .btn-remove-user {
+            border: 0;
+            padding: 0;
+            color: #fff;
+            background: transparent;
+        }
+
+        /* the "select all" strip is for phones only */
+        .role-management-theme .rights-mobile-bar { display: none; }
+
+        /* ---------- tablets and phones ---------- */
+        @media (max-width: 767.98px) {
+            .role-management-theme .card-body { padding: 12px; }
+            .role-management-theme .card-header { padding: 12px; }
+            .role-management-theme .card-header h4 { font-size: 18px; }
+
+            /* select-all strip */
+            .role-management-theme .rights-mobile-bar {
+                display: grid;
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+                gap: 6px;
+                margin-bottom: 12px;
+                padding: 8px;
+                border: 1px solid #dee2e6;
+                border-radius: 10px;
+                background: #f8f9fa;
+            }
+            .role-management-theme .rights-mobile-item {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+                margin: 0;
+                font-size: 12px;
+                font-weight: 600;
+                text-align: center;
+                cursor: pointer;
+            }
+            .role-management-theme .rights-mobile-item input { width: 20px; height: 20px; }
+
+            /* the table turns into one card per module */
+            .role-management-theme .table-responsive { overflow-x: visible; }
+            .role-management-theme .rights-table,
+            .role-management-theme .rights-table tbody { display: block; width: 100%; border: 0; }
+            .role-management-theme .rights-table thead { display: none; }
+            .role-management-theme .rights-table tr {
+                display: grid;
+                grid-template-columns: 44px repeat(4, minmax(0, 1fr));
+                align-items: center;
+                row-gap: 10px;
+                margin-bottom: 12px;
+                padding: 10px;
+                border: 1px solid #dee2e6;
+                border-radius: 10px;
+                background: #fff;
+            }
+            .role-management-theme .rights-table td {
+                display: block;
+                width: auto;
+                padding: 0;
+                border: 0;
+                background: transparent;
+            }
+            .role-management-theme .rights-table td.rights-select { grid-column: 1; }
+            .role-management-theme .rights-table td.rights-module {
+                grid-column: 2 / -1;
+                font-weight: 600;
+                font-size: 15px;
+            }
+            .role-management-theme .rights-table td.rights-cell {
+                padding: 8px 2px 2px;
+                border-top: 1px solid #eef0f2;
+            }
+            .role-management-theme .rights-table td.rights-cell:nth-of-type(3) { grid-column: 2; }
+            .role-management-theme .rights-table td.rights-cell::before {
+                content: attr(data-label);
+                display: block;
+                margin-bottom: 4px;
+                font-size: 11px;
+                font-weight: 600;
+                text-transform: uppercase;
+                color: #6c757d;
+            }
+            .role-management-theme .rights-table td input[type="checkbox"] { width: 22px; height: 22px; }
+
+            .role-management-theme .rights-save { text-align: stretch !important; }
+            .role-management-theme .rights-save .btn { width: 100%; }
+        }
+
+        @media (max-width: 576px) {
+            .role-management-theme .add-user-select {
+                min-width: 0;
+                width: 100%;
+            }
+
+            .role-management-theme .user-add-box { width: 100%; flex-wrap: wrap; }
+            .role-management-theme .user-add-box .btn { width: 100%; }
+
+            .role-management-theme .user-chip {
+                display: inline-flex;
+                align-items: center;
+                max-width: 100%;
+                white-space: normal;
+                text-align: left;
+                word-break: break-word;
+            }
         }
     </style>
 
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
     <script>
-
-        $(document).ready(function () {
+        $(function () {
             $('.permission-form').each(function () {
                 const form = $(this);
-                const roleId = form.data('role');
-                const roleDbId = form.data('role-id');
 
-                // Select all rows for this role
                 form.find('.select-all-rows').on('change', function () {
-                    const checked = $(this).is(':checked');
-                    form.find('.select-row').prop('checked', checked);
-                    form.find('.permission-checkbox').prop('checked', checked);
+                    form.find('.select-all-rows').prop('checked', this.checked);
+                    form.find('.select-row, .permission-checkbox').prop('checked', this.checked);
                 });
 
-                // Select row-specific checkboxes
                 form.find('.select-row').on('change', function () {
-                    const row = $(this).closest('tr');
-                    const checked = $(this).is(':checked');
-                    row.find('.permission-checkbox').prop('checked', checked);
+                    $(this).closest('tr').find('.permission-checkbox').prop('checked', this.checked);
                 });
 
-                // Select column (add/view/edit/delete)
                 form.find('.select-all-action').on('change', function () {
                     const action = $(this).data('action');
-                    const checked = $(this).is(':checked');
-                    form.find(`.permission-checkbox[data-action="${action}"]`).prop('checked', checked);
+                    form.find('.select-all-action[data-action="' + action + '"]').prop('checked', this.checked);
+                    form.find('.permission-checkbox[data-action="' + action + '"]')
+                        .prop('checked', this.checked);
                 });
 
-                // Submit Save All Permissions
-                form.on('submit', function (e) {
-                    e.preventDefault();
+                form.on('submit', function (event) {
+                    event.preventDefault();
+                    const permissions = form.find('.permission-checkbox:checked').map(function () {
+                        return { feature: this.value };
+                    }).get();
 
-                    Swal.fire({
-                        title: 'Are you sure?',
-                        text: 'Do you want to save these permissions for this role?',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonColor: '#3085d6',
-                        cancelButtonColor: '#6c757d',
-                        confirmButtonText: 'Yes, save it!'
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            const permissions = [];
-
-                            form.find('input[name="permissions[]"]:checked').each(function () {
-                                permissions.push({
-                                    feature: $(this).val(),
-                                    scope: $(this).data('scope')
-                                });
-                            });
-
-                            $.ajax({
-                                url: '{{ route("store.multiple.permissions") }}',
-                                type: 'POST',
-                                contentType: 'application/json',
-                                data: JSON.stringify({
-                                    role_id: roleDbId,
-                                    permissions: permissions,
-                                    _token: $('meta[name="csrf-token"]').attr('content')
-                                }),
-                                success: function (response) {
-                                    Swal.fire('Saved!', response.message, 'success').then(() => {
-                                        location.reload();
-                                    });
-                                },
-                                // error: function (xhr) {
-                                //     $('body').html(xhr.responseText);
-                                // }
-                                error: function (xhr) {
-                                    let message = 'Something went wrong.';
-
-                                    if (xhr.responseJSON && xhr.responseJSON.message) {
-                                        message = xhr.responseJSON.message;
-                                    }
-
-                                    Swal.fire({
-                                        icon: 'error',
-                                        title: 'Permission Denied',
-                                        text: message,
-                                        confirmButtonColor: '#d33'
-                                    });
-                                }
-
+                    $.ajax({
+                        url: '{{ route('store.multiple.permissions') }}',
+                        method: 'POST',
+                        contentType: 'application/json',
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                        data: JSON.stringify({
+                            role_id: form.data('role-id'),
+                            permissions: permissions
+                        }),
+                        success: function (response) {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Saved',
+                                text: response.message,
+                                confirmButtonColor: '#198754'
+                            }).then(() => location.reload());
+                        },
+                        error: function (xhr) {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Unable to save rights',
+                                text: xhr.responseJSON?.message || 'Please try again.',
+                                confirmButtonColor: '#198754'
                             });
                         }
                     });
                 });
             });
-        });
 
-        $(document).ready(function () {
+            $('.add-user-to-role').on('click', function () {
+                const roleId = $(this).data('role-id');
+                const userId = $(this).siblings('.add-user-select').val();
+                if (!userId) {
+                    Swal.fire({ icon: 'warning', title: 'Select a user first', confirmButtonColor: '#198754' });
+                    return;
+                }
 
-            // Add Permission
-            $('.add-permission').on('click', function (e) {
-                e.preventDefault();
-
-                var roleId = $(this).data('role-id');
-                var permissionName = $(this).data('permission-name');
-                var permissionScope = $(this).data('permission-scope');
-
-                var form = $('#role-permission-form-' + roleId);
-
-                form.find('input[name="permissions[]"]').val(permissionName);
-                form.find('input[name="permissions_scope[]"]').val(permissionScope);
-
-                Swal.fire({
-                    title: 'Are you sure?',
-                    text: "Do you want to proceed with this action?",
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Yes, proceed!',
-                    cancelButtonText: 'Cancel',
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: form.attr('action'),
-                            type: 'POST',
-                            data: form.serialize(),
-                            success: function (response) {
-                                if (response.success) {
-                                    Swal.fire({
-                                        icon: 'success',
-                                        title: 'Success!',
-                                        text: response.message,
-                                    }).then(() => {
-                                        location.reload();
-                                    });
-                                } else {
-                                    Swal.fire({
-                                        icon: 'error',
-                                        title: 'Error!',
-                                        text: response.message,
-                                    });
-                                }
-                            },
-                            // error: function (data) {
-                            //     $('body').html(data.responseText);
-                            // }
-                        });
-                    }
-                });
-            });
-
-            // Remove Permission
-            $('.remove-permission').on('click', function (e) {
-                e.preventDefault();
-
-                var roleId = $(this).data('role-id');
-                var permissionId = $(this).data('feature');
-                var permissionScope = $(this).data('scope');
-
-                Swal.fire({
-                    title: 'Are you sure?',
-                    text: "Do you want to remove this permission?",
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Yes, remove!',
-                    cancelButtonText: 'Cancel',
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: '/remove-permissions/' + roleId + '/remove',
-                            type: 'POST',
-                            data: {
-                                _token: $('meta[name="csrf-token"]').attr('content'),
-                                permission_id: permissionId,
-                                role_id: roleId,
-                                permission_scope: permissionScope
-                            },
-                            success: function (response) {
-                                if (response.success) {
-                                    Swal.fire({
-                                        icon: 'success',
-                                        title: 'Success!',
-                                        text: response.message,
-                                    }).then(() => {
-                                        $('[data-feature="' + permissionId + '"]').closest('.badge').remove();
-                                        location.reload();
-                                    });
-                                } else {
-                                    Swal.fire({
-                                        icon: 'error',
-                                        title: 'Error!',
-                                        text: response.message,
-                                    });
-                                }
-                            },
-                            error: function (data) {
-                                $('body').html(data.responseText);
-                            }
-                        });
-                    }
-                });
-            });
-        });
-
-        $(document).ready(function () {
-            $(".add-user-to-role").on('click', function (e) {
-                e.preventDefault();
-
-                var roleId = $(this).data("role-id");
-                var userId = $(this).data("user-id");
-
-                Swal.fire({
-                    title: 'Are you sure?',
-                    text: "You are about to assign this user to the role.",
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Yes, assign it!',
-                    cancelButtonText: 'No, cancel',
-                    reverseButtons: true
-                }).then((result) => {
-
-                    if (result.isConfirmed) {
-
-                        $.ajax({
-                            url: "{{ route('assignUserToRole') }}",
-                            type: "POST",
-                            data: {
-                                _token: "{{ csrf_token() }}",
-                                role_id: roleId,
-                                user_id: userId,
-                            },
-                            success: function (response) {
-                                if (response.success) {
-
-                                    Swal.fire({
-                                        title: 'Success!',
-                                        text: 'User added to the role.',
-                                        icon: 'success',
-                                        confirmButtonText: 'Ok'
-                                    }).then(function () {
-
-                                        location.reload();
-                                    });
-                                } else {
-
-                                    Swal.fire({
-                                        title: 'Error!',
-                                        text: response.message || 'Failed to assign user.',
-                                        icon: 'error',
-                                        confirmButtonText: 'Ok'
-                                    });
-                                }
-                            },
-                            error: function (xhr, status, error) {
-
-                                Swal.fire({
-                                    title: 'Error!',
-                                    text: 'An unexpected error occurred. Please try again.',
-                                    icon: 'error',
-                                    confirmButtonText: 'Ok'
-                                });
-                            }
-                        });
-                    } else {
-
+                $.ajax({
+                    url: '{{ route('roles.add-user') }}',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { role_id: roleId, user_id: userId },
+                    success: function () { location.reload(); },
+                    error: function (xhr) {
                         Swal.fire({
-                            title: 'Cancelled',
-                            text: 'The user was not assigned to the role.',
-                            icon: 'info',
-                            confirmButtonText: 'Ok'
+                            icon: 'error',
+                            title: 'Unable to assign user',
+                            text: xhr.responseJSON?.message || 'Please try again.',
+                            confirmButtonColor: '#198754'
                         });
                     }
                 });
             });
-        });
 
-        $(document).ready(function () {
-            $(".delete-user").on('click', function (e) {
-                e.preventDefault();
-
-                var userId = $(this).data("user-id");
-                var roleId = $(this).data("role-id");
-
-                Swal.fire({
-                    title: 'Are you sure?',
-                    text: "You are about to remove this user from this role.",
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Yes, remove it!',
-                    cancelButtonText: 'No, cancel',
-                    reverseButtons: true
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: "{{ route('removeUserFromRole') }}",
-                            type: "POST",
-                            data: {
-                                _token: "{{ csrf_token() }}",
-                                user_id: userId,
-                                role_id: roleId
-                            },
-                            success: function (response) {
-                                if (response.success) {
-                                    Swal.fire({
-                                        title: 'Removed!',
-                                        text: 'User has been removed from this role.',
-                                        icon: 'success',
-                                        confirmButtonText: 'Ok'
-                                    }).then(function () {
-                                        location.reload();
-                                    });
-                                } else {
-                                    Swal.fire({
-                                        title: 'Error!',
-                                        text: response.message || 'Failed to remove user.',
-                                        icon: 'error',
-                                        confirmButtonText: 'Ok'
-                                    });
-                                }
-                            },
-                            error: function (xhr, status, error) {
-                                Swal.fire({
-                                    title: 'Error!',
-                                    text: 'An unexpected error occurred. Please try again.',
-                                    icon: 'error',
-                                    confirmButtonText: 'Ok'
-                                });
-                            }
-                        });
-                    } else {
+            $('.btn-remove-user').on('click', function () {
+                $.ajax({
+                    url: '{{ route('roles.removeUser') }}',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: {
+                        role_id: $(this).data('role-id'),
+                        user_id: $(this).data('user-id')
+                    },
+                    success: function () { location.reload(); },
+                    error: function (xhr) {
                         Swal.fire({
-                            title: 'Cancelled',
-                            text: 'The user was not removed from this role.',
-                            icon: 'info',
-                            confirmButtonText: 'Ok'
+                            icon: 'error',
+                            title: 'Unable to remove user',
+                            text: xhr.responseJSON?.message || 'Please try again.',
+                            confirmButtonColor: '#198754'
                         });
                     }
                 });
             });
         });
-
-    </script>
-@endsection
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
-
-@section('js')
-
-    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-
-    <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
-    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.bootstrap5.min.js"></script>
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js"></script>
-
-    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
-    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.print.min.js"></script>
-    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.colVis.min.js"></script>
-
-    <script>
-
     </script>
 @endsection

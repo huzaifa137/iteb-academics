@@ -111,6 +111,7 @@ tr.locked-row   { background:#f0fdf4 !important; }
                                         <th>Gender</th>
                                         <th>DOB</th>
                                         <th>Status</th>
+                                        <th>School Review</th>
                                         <th>Locked</th>
                                         <th>Action</th>
                                     </tr>
@@ -162,6 +163,14 @@ tr.locked-row   { background:#f0fdf4 !important; }
                                             @endif
                                             @if(in_array($reg->student_id, $missingPhotos ?? []) && $reg->status !== 'Pending Photo Submission')
                                                 <br><span class="badge badge-danger mt-1" title="The photo file is not on the server. Unlock the student so the school can attach it again."><i class="fas fa-exclamation-triangle mr-1"></i>No photo on server</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if($reg->school_confirmed_at)
+                                                <span class="badge-approved">Confirmed</span>
+                                                <br><small class="text-muted">{{ $reg->school_confirmed_at->format('d/m/Y H:i') }}</small>
+                                            @else
+                                                <span class="badge-pending">Needs review</span>
                                             @endif
                                         </td>
                                         <td>

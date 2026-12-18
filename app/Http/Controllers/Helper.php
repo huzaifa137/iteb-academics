@@ -628,6 +628,12 @@ class Helper extends Controller
         // Calculate average (percentage)
         $average = $subjectCount > 0 ? $total / $subjectCount : 0;
 
+        // Borderline rule: a student the administrator lifted is graded on the adjusted percentage
+        $adjusted = \App\Services\MarkingService::adjustedPercentage($studentId);
+        if ($adjusted !== null) {
+            $average = $adjusted;
+        }
+
         // Fetch grade from DB based on average (Points type)
         $grade = DB::table('grading')
             ->where('Level', 'A') // or 'O' depending on your context
@@ -878,7 +884,14 @@ class Helper extends Controller
         // Array to store each student's total marks and percentage
         $studentsWithPercentage = [];
 
+        // Cheated candidates are not ranked; lifted candidates are ranked on their adjusted percentage
+        $withheld = array_flip(\App\Services\MarkingService::withheldAmong($allStudentIds));
+        $adjustedMap = \App\Services\MarkingService::adjustedMap($allStudentIds);
+
         foreach ($allStudentIds as $sid) {
+            if (isset($withheld[$sid])) {
+                continue;
+            }
             // Sum marks for this student only for the relevant subjects and year
             $totalMarks = Mark::where('student_id', $sid)
                 ->whereIn('subject_id', $subjectIds)
@@ -895,7 +908,7 @@ class Helper extends Controller
 
             $studentsWithPercentage[] = [
                 'id' => $sid,
-                'percentage' => $percentage
+                'percentage' => $adjustedMap[$sid] ?? $percentage
             ];
         }
 

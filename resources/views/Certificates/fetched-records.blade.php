@@ -694,7 +694,7 @@
                     <script>
                         document.getElementById('downloadAllBtn').addEventListener('click', async function () {
 
-                            const ALL_STUDENT_IDS = @json($groupedByStudent->keys()->values());
+                            const ALL_STUDENT_IDS = @json($groupedByStudent->keys()->diff($withheldIds ?? [])->values());
 
                             const btn = this;
                             const progressWrapper = document.getElementById('progressWrapper');
@@ -866,7 +866,7 @@
                     <script>
                         document.getElementById('downloadAllPasslipBtn').addEventListener('click', async function () {
 
-                            const ALL_STUDENT_IDS = @json($groupedByStudent->keys()->values());
+                            const ALL_STUDENT_IDS = @json($groupedByStudent->keys()->diff($withheldIds ?? [])->values());
 
                             const btn = this;
                             const progressWrapper = document.getElementById('progressWrapperPasslip');
@@ -1028,6 +1028,11 @@
                                                 <strong>{{ $studentId }}</strong> - {{ Helper::getStudentName($studentId) }}
                                             </td>
                                             <td>
+                                                @if (in_array($studentId, $withheldIds ?? [], true))
+                                                    <span class="badge bg-danger text-white" style="font-size:12px;padding:8px 12px;">
+                                                        <i class="fas fa-ban"></i> CHEATED &ndash; passlip &amp; certificate withheld
+                                                    </span>
+                                                @else
                                                 <a href="{{ route('passlip.download', ['student_id' => $studentId]) }}"
                                                     class="btn btn-sm btn-primary btn-action" target="_blank">
                                                     <i class="fas fa-file-pdf"></i> Passlip
@@ -1037,6 +1042,7 @@
                                                     class="btn btn-sm btn-success btn-action" target="_blank">
                                                     <i class="fas fa-file-pdf"></i> Certificate
                                                 </a>
+                                                @endif
 
                                                 <button class="btn btn-sm btn-warning btn-action uploadBtn"
                                                     data-student="{{ $studentId }}"

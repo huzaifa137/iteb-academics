@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\MarkingService;
+use App\Services\SchoolPortalSettings;
+
 use App\Models\Mark;
 use Illuminate\Http\Request;
 use App\Models\ClassAllocation;
@@ -157,11 +160,14 @@ class SchoolsController extends Controller
             ];
         }
 
+        // Marking center: cheated exams, cancelled papers and borderline lifting
+        $results = MarkingService::applyToResults($results, (int) $year, $category, $level, !session()->has('LoggedStudent'));
+
         uasort($results, function ($a, $b) {
             return $b['percentage'] <=> $a['percentage'];
         });
 
-        $statistics = $this->calculateStatistics($results, $level);
+        $statistics = $this->calculateStatistics(MarkingService::statsPool($results), $level);
 
         $schoolName = $schoolNumber ? Helper::schoolName($schoolNumber) : 'All Schools';
 
@@ -600,7 +606,7 @@ class SchoolsController extends Controller
             $results = json_decode($request->results_data, true);
 
             // Calculate statistics for PDF
-            $statistics = $this->calculateStatisticsTotal($results);
+            $statistics = $this->calculateStatisticsTotal(array_filter($results, fn($r) => empty($r['cheated'])));
 
             // Prepare data for PDF view
             $data = [
@@ -1084,6 +1090,14 @@ class SchoolsController extends Controller
             ->where('school_id', $schoolId)
             ->first();
 
+        if (
+            $registration
+            && SchoolPortalSettings::isReviewOnly()
+            && !in_array($registration->status, ['Pending Admin Approval', 'Approved', 'Returned'], true)
+        ) {
+            $registration = null;
+        }
+
         if (!$registration) {
             return response()->json(['message' => 'Registration not found'], 404);
         }
@@ -1117,24 +1131,53 @@ class SchoolsController extends Controller
             'district_ar' => 'nullable|string|max:45',
         ]);
 
-        try {
-            $registration = StudentRegistration::where('id', $validated['id'])
-                ->where('school_id', $schoolId)
-                ->first();
+        $registration = StudentRegistration::where('id', $validated['id'])
+            ->where('school_id', $schoolId)
+            ->first();
+        if (!$registration) {
+            return response()->json(['message' => 'Registration not found'], 404);
+        }
 
-            if (!$registration) {
-                return response()->json(['message' => 'Registration not found'], 404);
-            }
+        $reviewMode = SchoolPortalSettings::isReviewOnly();
+        if (
+            $reviewMode
+            && !in_array($registration->status, ['Pending Admin Approval', 'Approved', 'Returned'], true)
+        ) {
+            return response()->json(['message' => 'Only submitted students can be edited during review.'], 403);
+        }
 
-            if ($registration->is_locked) {
-                return response()->json([
-                    'message' => 'This student record is locked after submission. Contact admin to make changes.'
-                ], 403);
-            }
+        if (!$reviewMode && $registration->is_locked) {
+            return response()->json([
+                'message' => 'This student record is locked after submission. Contact admin to make changes.'
+            ], 403);
+        }
 
+        if (
+            $reviewMode
+            && (
+                $validated['category'] !== $registration->category
+                || (int) $validated['admission_year'] !== (int) $registration->admission_year
+            )
+        ) {
+            return response()->json([
+                'message' => 'Category and admission year are tied to the student registration number and cannot be changed here.',
+            ], 422);
+        }
+
+        $approved = $registration->status === 'Approved';
+        if (
+            $approved
+            && !DB::table('students_basic')->where('Student_ID', $registration->student_id)->exists()
+        ) {
+            return response()->json([
+                'message' => 'The approved student record is missing from the central student register. Contact the administrator.',
+            ], 409);
+        }
+
+        DB::transaction(function () use ($registration, $validated, $reviewMode, $approved) {
             $registration->update([
-                'category' => $validated['category'],
-                'admission_year' => $validated['admission_year'],
+                'category' => $reviewMode ? $registration->category : $validated['category'],
+                'admission_year' => $reviewMode ? $registration->admission_year : $validated['admission_year'],
                 'student_name' => $validated['student_name'],
                 'student_name_ar' => $validated['student_name_ar'] ?? null,
                 'date_of_birth' => $validated['date_of_birth'] ?? null,
@@ -1146,17 +1189,40 @@ class SchoolsController extends Controller
                 'section' => $validated['section'] ?? null,
                 'district' => $validated['district'] ?? null,
                 'district_ar' => $validated['district_ar'] ?? null,
+                'school_confirmed_at' => null,
             ]);
 
-            return response()->json([
-                'message' => 'Student registration updated successfully!'
-            ]);
+            if ($approved) {
+                $this->syncApprovedStudentRecord($registration);
+            }
+        });
 
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => 'Error: ' . $e->getMessage()
-            ], 500);
-        }
+        return response()->json([
+            'message' => 'Student registration updated. Review it again and confirm that the information is accurate.'
+        ]);
+    }
+
+    private function syncApprovedStudentRecord(StudentRegistration $registration): void
+    {
+        $isIdaad = $registration->category === 'ID';
+
+        DB::table('students_basic')
+            ->where('Student_ID', $registration->student_id)
+            ->update([
+                'Student_Name' => $registration->student_name,
+                'Student_Name_AR' => $registration->student_name_ar,
+                'Date_of_Birth' => $registration->date_of_birth,
+                'StudentSex' => $registration->student_sex,
+                'StudentsNationality' => $registration->student_nationality,
+                'Birth_Place' => $registration->birth_place,
+                'Birth_Place_AR' => $registration->birth_place_ar,
+                'District' => $registration->district,
+                'District_AR' => $registration->district_ar,
+                'Class' => $isIdaad ? 'Senior Four' : 'Senior Six',
+                'Class_AR' => $isIdaad ? 'الإعدادية' : 'الثانوي',
+                'Section' => $registration->section ?? 'Day',
+                'admnyr' => $registration->admission_year,
+            ]);
     }
 
     public function uploadRegistrationPhoto(Request $request)
@@ -1398,8 +1464,9 @@ class SchoolsController extends Controller
         }
 
         $years = Helper::academicYears();
+        $schoolReviewMode = SchoolPortalSettings::isReviewOnly();
 
-        return view('School.submitted-students', compact('school', 'years'));
+        return view('School.submitted-students', compact('school', 'years', 'schoolReviewMode'));
     }
 
     // Method to fetch (as JSON) the students this school has already submitted to admin
@@ -1441,7 +1508,8 @@ class SchoolsController extends Controller
         // listed above. They count as Approved, so hide them when filtering for
         // Pending or Returned.
         $legacy = collect();
-        $school = House::find($schoolId);
+        $schoolReviewMode = SchoolPortalSettings::isReviewOnly();
+        $school = $schoolReviewMode ? null : House::find($schoolId);
 
         if ($school && (!$request->filled('status') || $request->status === 'Approved')) {
             $legacyQuery = StudentBasic::where('House', $school->House)
@@ -1479,6 +1547,72 @@ class SchoolsController extends Controller
 
         return response()->json([
             'registrations' => $registrations->toBase()->concat($legacy)->values(),
+        ]);
+    }
+
+    public function confirmSubmittedStudent($id)
+    {
+        if (!SchoolPortalSettings::isReviewOnly()) {
+            return response()->json(['message' => 'The school review window is not open.'], 423);
+        }
+
+        $schoolId = session('LoggedSchool');
+        $registration = StudentRegistration::where('id', $id)
+            ->where('school_id', $schoolId)
+            ->whereIn('status', ['Pending Admin Approval', 'Approved', 'Returned'])
+            ->first();
+
+        if (!$registration) {
+            return response()->json(['message' => 'Submitted student record not found.'], 404);
+        }
+
+        if (!$registration->school_confirmed_at) {
+            $registration->school_confirmed_at = now();
+            $registration->save();
+        }
+
+        return response()->json([
+            'message' => 'The student information has been confirmed as accurate.',
+            'school_confirmed_at' => $registration->school_confirmed_at,
+        ]);
+    }
+
+    public function confirmSelectedSubmittedStudents(Request $request)
+    {
+        if (!SchoolPortalSettings::isReviewOnly()) {
+            return response()->json(['message' => 'The school review window is not open.'], 423);
+        }
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'required|integer|distinct',
+        ]);
+        $schoolId = session('LoggedSchool');
+        $studentIds = $validated['ids'];
+        $eligibleStatuses = ['Pending Admin Approval', 'Approved', 'Returned'];
+
+        $eligibleCount = StudentRegistration::where('school_id', $schoolId)
+            ->whereIn('id', $studentIds)
+            ->whereIn('status', $eligibleStatuses)
+            ->count();
+
+        if ($eligibleCount !== count($studentIds)) {
+            return response()->json([
+                'message' => 'Some selected students are no longer available for confirmation. Refresh the list and try again.',
+            ], 422);
+        }
+
+        $confirmedCount = StudentRegistration::where('school_id', $schoolId)
+            ->whereIn('id', $studentIds)
+            ->whereIn('status', $eligibleStatuses)
+            ->whereNull('school_confirmed_at')
+            ->update(['school_confirmed_at' => now()]);
+
+        return response()->json([
+            'message' => $confirmedCount > 0
+                ? "{$confirmedCount} student(s) confirmed as accurate."
+                : 'The selected students were already confirmed.',
+            'confirmed_count' => $confirmedCount,
         ]);
     }
 
@@ -1672,6 +1806,7 @@ class SchoolsController extends Controller
         $globalOpen = RegistrationPeriod::globallyOpen();
         $activeYear = AcademicYear::where('status', 'Active')->first();
         $allSchools = House::orderBy('House')->get();
+        $schoolPortalMode = SchoolPortalSettings::mode();
 
         // All periods (any status) so records never "disappear" once closed - admin can always
         // see and re-activate a previous year/period from this list.
@@ -1684,8 +1819,29 @@ class SchoolsController extends Controller
             'globalOpen',
             'activeYear',
             'allSchools',
-            'allPeriods'
+            'allPeriods',
+            'schoolPortalMode'
         ));
+    }
+
+    public function updateSchoolPortalMode(Request $request)
+    {
+        $validated = $request->validate([
+            'mode' => 'required|in:open,review,closed',
+        ]);
+
+        SchoolPortalSettings::setMode(
+            $validated['mode'],
+            session('LoggedStudent') ? (int) session('LoggedStudent') : null
+        );
+
+        $messages = [
+            'open' => 'The full school portal is open.',
+            'review' => 'Schools can now review, update, and confirm submitted student information.',
+            'closed' => 'The school portal is now closed. Schools will see the marking-period closure notice until the examination results are released.',
+        ];
+
+        return redirect()->route('admin.student.approvals')->with('success', $messages[$validated['mode']]);
     }
 
     public function adminSchoolApprovalDetail($schoolPrefix)

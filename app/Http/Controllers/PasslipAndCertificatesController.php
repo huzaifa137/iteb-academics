@@ -38,9 +38,13 @@ class PasslipAndCertificatesController extends Controller
 
         $groupedByStudent = $classAllocations->groupBy('Student_ID');
 
+        // Candidates with an active malpractice case get no passlip / certificate
+        $withheldIds = \App\Services\MarkingService::withheldAmong($groupedByStudent->keys()->all());
+
         return view('Certificates.fetched-records', [
             'houses' => House::all(),
             'groupedByStudent' => $groupedByStudent,
+            'withheldIds' => $withheldIds,
             'totalRecords' => $classAllocations->count(),
             'totalStudents' => $groupedByStudent->count(),
             'filters' => [
@@ -53,6 +57,12 @@ class PasslipAndCertificatesController extends Controller
 
     public function downloadPasslip($studentId)
     {
+        if (\App\Services\MarkingService::isWithheld($studentId)) {
+            return response()->view('errors.certificate-withheld', [
+                'studentId' => $studentId,
+                'studentName' => Helper::getStudentName($studentId),
+            ], 200);
+        }
 
         $parts = explode('-', $studentId);
         $schoolId = $parts[0] . '-' . $parts[1];
@@ -134,6 +144,16 @@ class PasslipAndCertificatesController extends Controller
 
     public function downloadertificate($studentId)
     {
+        if (\App\Services\MarkingService::isWithheld($studentId)) {
+            if (request()->has('bulk')) {
+                return response('<html><body data-skipped="true"></body></html>', 200)
+                    ->header('Content-Type', 'text/html');
+            }
+            return response()->view('errors.certificate-withheld', [
+                'studentId' => $studentId,
+                'studentName' => Helper::getStudentName($studentId),
+            ], 200);
+        }
         $parts = explode('-', $studentId);
         $schoolId = $parts[0] . '-' . $parts[1];
         $studentCategory = $parts[2] . '-' . $parts[3];

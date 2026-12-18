@@ -15,6 +15,8 @@ class Mark extends Model
         'mark',
         'year',
         'category',
-        'school_number'
+        'school_number',
+        'original_mark',
+        'is_cancelled'
     ];
 }

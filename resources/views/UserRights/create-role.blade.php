@@ -1,10 +1,8 @@
-<?php
-use App\Http\Controllers\Helper; 
-?>
 @extends('layouts-side-bar.master')
 @section('content')
     <div class="side-app">
-
+        <div class="role-management-theme">
+            @include('layouts.role-management-theme')
 
         <div class="row">
             <div class="col-lg-12 col-xl-12 col-md-12 col-sm-12">
@@ -22,18 +20,6 @@ use App\Http\Controllers\Helper;
                                         <input class="form-control" type="text" name="name" placeholder="Enter role name">
                                     </div>
                                 </div>
-
-                                <div class="col-lg-6 col-md-12">
-                                    <div class="form-group">
-                                        <label class="form-label">Role Scope</label>
-                                        <select name="scope" id="scope" class="gender input-sm form-control">
-                                            <option value="">-- Select --</option>
-                                            <option value="School">School</option>
-                                            <option value="System">System</option>
-                                        </select>
-                                    </div>
-                                </div>
-
                             </div>
                             <div class="mt-4 text-left">
                                 <button type="submit" class="btn btn-primary">
@@ -54,7 +40,6 @@ use App\Http\Controllers\Helper;
                                     <tr>
                                         <th style="width:1px;">#</th>
                                         <th class="text-center">Role Name</th>
-                                        <th class="text-center">Scope</th>
                                         <th class="text-center">Action</th>
                                     </tr>
                                 </thead>
@@ -63,7 +48,6 @@ use App\Http\Controllers\Helper;
                                         <tr>
                                             <td>{{ $key + 1 }}</td>
                                             <td>{{ $role->name }}</td>
-                                            <td>{{ $role->scope }}</td>
                                             <td class="text-center">
 
                                                 <button class="btn btn-sm btn-primary btn-edit-teacher" title="Edit"
@@ -104,15 +88,6 @@ use App\Http\Controllers\Helper;
                                                             id="editRoleName" required>
                                                     </div>
 
-                                                    <div class="mb-3">
-                                                        <label for="editRoleScope" class="form-label">Scope</label>
-                                                        <select class="form-control" name="scope" id="editRoleScope"
-                                                            required>
-                                                            <option value="">-- Select --</option>
-                                                            <option value="School">School</option>
-                                                            <option value="System">System</option>
-                                                        </select>
-                                                    </div>
                                                 </div>
                                                 <div class="modal-footer">
                                                     <button type="submit" class="btn btn-primary">
@@ -152,18 +127,10 @@ use App\Http\Controllers\Helper;
 
                 $form.find('.form-control, select').removeClass('is-invalid');
 
-                $form.find('input, select').each(function () {
-                    if (!$(this).val().trim()) {
-                        $(this).addClass('is-invalid');
-
-                        if ($(this).next('.invalid-feedback').length === 0) {
-                            $(this).after(
-                                '<div class="invalid-feedback">This field is required.</div>');
-                        }
-
-                        isValid = false;
-                    }
-                });
+                if (!$form.find('[name="name"]').val().trim()) {
+                    $form.find('[name="name"]').addClass('is-invalid');
+                    isValid = false;
+                }
 
                 if (!isValid) {
                     Swal.fire({
@@ -249,16 +216,6 @@ use App\Http\Controllers\Helper;
                 success: function (response) {
                     $('#editRoleId').val(response.id);
                     $('#editRoleName').val(response.name);
-
-                    // Normalize scope to match <option> values (e.g., "School", "System")
-                    if (response.scope) {
-                        const normalizedScope = response.scope.trim().toLowerCase();
-                        const capitalizedScope = normalizedScope.charAt(0).toUpperCase() + normalizedScope.slice(1);
-                        $('#editRoleScope').val(capitalizedScope);
-                    } else {
-                        $('#editRoleScope').val('');
-                    }
-
                     $('#editRoleModal').modal('show');
                 },
                 error: function (data) {
@@ -351,6 +308,7 @@ use App\Http\Controllers\Helper;
 
 
     </script>
+        </div>
 @endsection
 
 @section('js')

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\MarkingService;
+
 use App\Models\Mark;
 use App\Models\House;
 use App\Models\MasterData;
@@ -300,11 +302,14 @@ class ItebController extends Controller
             ];
         }
 
+        // Marking center: cheated exams, cancelled papers and borderline lifting
+        $results = MarkingService::applyToResults($results, (int) $year, $category, $level, false);
+
         uasort($results, function ($a, $b) {
             return $b['percentage'] <=> $a['percentage'];
         });
 
-        $statistics = $this->calculateStatistics($results, $level);
+        $statistics = $this->calculateStatistics(MarkingService::statsPool($results), $level);
 
         $schoolName = $schoolNumber ? Helper::schoolName($schoolNumber) : 'All Schools';
 
@@ -345,6 +350,10 @@ class ItebController extends Controller
                         'grade' => $data['grade'],
                         'classification' => $data['classification'],
                         'level' => $request->level ?? 'A',
+                        'is_cheated' => MarkingService::isCheatedAll($studentId) ? 1 : 0,
+                        'is_adjusted' => !empty($data['is_adjusted']) ? 1 : 0,
+                        'original_percentage' => !empty($data['is_adjusted']) ? ($data['original_percentage'] ?? null) : null,
+                        'adjustment_rule_id' => !empty($data['is_adjusted']) ? ($data['adjustment_rule_id'] ?? null) : null,
                     ]
                 );
             }

@@ -17,7 +17,31 @@ $controller = new Controller();
     <!-- Student Dashboard -->
     <div class="side-app">
 
-        <!-- HTML -->
+        <style>
+            .edit-password-wrap {
+                position: relative;
+            }
+
+            .edit-password-wrap input {
+                padding-right: 44px;
+            }
+
+            .edit-password-toggle {
+                align-items: center;
+                background: transparent;
+                border: 0;
+                color: #526373;
+                cursor: pointer;
+                display: flex;
+                height: 100%;
+                justify-content: center;
+                padding: 0 10px;
+                position: absolute;
+                right: 0;
+                top: 0;
+            }
+        </style>
+
         <div class="row">
             <div class="col-lg-12 col-xl-12 col-md-12 col-sm-12">
                 <div class="card bg-primary">
@@ -28,7 +52,7 @@ $controller = new Controller();
                     </div>
                     <div class="card-body bg-light">
 
-                        <form id="createSchoolTeacher">
+                        <form id="editManagedUser">
                             <div class="row">
                                 <input type="hidden" name="user_id" value="{{ $teacher->id }}">
 
@@ -38,58 +62,86 @@ $controller = new Controller();
                                         <input type="text" id="username" name="username" class="form-control"
                                             placeholder="Enter username" value="{{ old('username', $teacher->username) }}">
                                     </div>
-
-                                    {{-- <div class="form-group">
+                                    <div class="form-group">
                                         <label class="form-label" for="firstname">Firstname</label>
                                         <input type="text" id="firstname" name="firstname" class="form-control"
                                             placeholder="Enter firstname"
-                                            value="{{ old('firstname', @$teacher->firstname) }}">
-                                    </div> --}}
-
-                                    {{-- <div class="form-group">
+                                            value="{{ old('firstname', $teacher->firstname ?: $teacher->name) }}">
+                                    </div>
+                                    <div class="form-group">
                                         <label class="form-label" for="phonenumber">Phone Number</label>
                                         <input type="tel" id="phonenumber" name="phonenumber" class="form-control"
                                             placeholder="Enter phone number"
-                                            value="{{ old('phonenumber', @$teacher->phonenumber) }}">
-                                    </div> --}}
+                                            value="{{ old('phonenumber', $teacher->phonenumber) }}">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label" for="password">New Password</label>
+                                        <div class="edit-password-wrap">
+                                            <input type="password" id="password" name="password" class="form-control"
+                                                autocomplete="new-password" placeholder="Leave blank to keep current password">
+                                            <button type="button" class="edit-password-toggle" aria-label="Show password"
+                                                aria-controls="password" aria-pressed="false">
+                                                <i class="fas fa-eye" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                        <small class="form-text text-muted">
+                                            Current passwords cannot be viewed. Leave this blank to keep it unchanged.
+                                            To set a new password, use at least 6 characters with uppercase and
+                                            lowercase letters, a number, and a special character. The user must change
+                                            it at their next login.
+                                        </small>
+                                    </div>
                                 </div>
 
                                 <div class="col-lg-6 col-md-12">
-                                    {{-- <div class="form-group">
+                                    <div class="form-group">
                                         <label class="form-label" for="gender">Gender</label>
                                         <select id="gender" name="gender" class="form-control">
-                                            <option value="male" {{ old('gender', @$teacher->gender) === 'male' ? 'selected' : '' }}>Male</option>
-                                            <option value="female" {{ old('gender', @$teacher->gender) === 'female' ? 'selected' : '' }}>Female</option>
+                                            @php($selectedGender = old('gender', $teacher->gender))
+                                            <option value="" @selected(!$selectedGender)>Not specified</option>
+                                            <option value="male" @selected($selectedGender === 'male')>Male</option>
+                                            <option value="female" @selected($selectedGender === 'female')>Female</option>
                                         </select>
-                                    </div> --}}
+                                    </div>
 
                                     <div class="form-group">
                                         <label class="form-label" for="email">Email</label>
-                                        <input type="text" id="email" name="email" class="form-control"
-                                            placeholder="Enter teacher email" value="{{ old('email', $teacher->email) }}">
+                                        <input type="email" id="email" name="email" class="form-control"
+                                            placeholder="Enter user email" value="{{ old('email', $teacher->email) }}">
                                     </div>
-                                </div>
-
-                                {{-- <div class="col-lg-12 col-md-12">
+                                    <div class="form-group">
+                                        <label class="form-label" for="password_confirmation">Confirm New Password</label>
+                                        <div class="edit-password-wrap">
+                                            <input type="password" id="password_confirmation" name="password_confirmation"
+                                                class="form-control" autocomplete="new-password"
+                                                placeholder="Confirm new password">
+                                            <button type="button" class="edit-password-toggle" aria-label="Show password"
+                                                aria-controls="password_confirmation" aria-pressed="false">
+                                                <i class="fas fa-eye" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    </div>
                                     <div class="form-group mt-3">
-                                        <label class="form-label">Attached Roles</label>
+                                        <label class="form-label">Assign roles</label>
                                         <div class="row">
-                                            @foreach ($roles as $role)
-                                                <div class="col-md-4">
+                                            @forelse ($roles as $role)
+                                                <div class="col-md-6">
                                                     <div class="form-check">
                                                         <input class="form-check-input" type="checkbox" name="roles[]"
-                                                            value="{{ $role->id }}"
-                                                            id="role_{{ $role->id }}"
-                                                            {{ in_array($role->id, $userRoles) ? 'checked' : '' }}>
+                                                            value="{{ $role->id }}" id="role_{{ $role->id }}"
+                                                            @checked(in_array($role->id, old('roles', $userRoles)))>
                                                         <label class="form-check-label" for="role_{{ $role->id }}">
-                                                            <i class="fas fa-crown me-1 text-warning"></i> {{ $role->name }}
+                                                            <i class="fas fa-crown me-1 text-warning"></i>
+                                                            {{ $role->name }}
                                                         </label>
                                                     </div>
                                                 </div>
-                                            @endforeach
+                                            @empty
+                                                <div class="col-12">No roles have been created yet.</div>
+                                            @endforelse
                                         </div>
                                     </div>
-                                </div> --}}
+                                </div>
                             </div>
 
                             <div class="text-left">
@@ -113,7 +165,20 @@ $controller = new Controller();
 
     <script>
         $(document).ready(function () {
-            $('#createSchoolTeacher').on('submit', function (e) {
+            $('.edit-password-toggle').on('click', function () {
+                const input = document.getElementById($(this).attr('aria-controls'));
+                const showPassword = input.type === 'password';
+
+                input.type = showPassword ? 'text' : 'password';
+                $(this)
+                    .attr('aria-pressed', showPassword ? 'true' : 'false')
+                    .attr('aria-label', showPassword ? 'Hide password' : 'Show password')
+                    .find('i')
+                    .toggleClass('fa-eye', !showPassword)
+                    .toggleClass('fa-eye-slash', showPassword);
+            });
+
+            $('#editManagedUser').on('submit', function (e) {
                 e.preventDefault();
 
                 let isValid = true;
@@ -122,7 +187,7 @@ $controller = new Controller();
 
                 $form.find('.form-control, select').removeClass('is-invalid');
 
-                const requiredFields = ['username', 'email'];
+                const requiredFields = ['username', 'firstname', 'phonenumber', 'email'];
 
                 requiredFields.forEach(function (field) {
                     let input = $form.find(`[name="${field}"]`);
@@ -143,6 +208,16 @@ $controller = new Controller();
                         icon: 'error',
                         title: 'Incomplete Form',
                         text: 'Please fill in all required fields before submitting.'
+                    });
+                    return;
+                }
+
+                if ($form.find('[name="password"]').val() !== $form.find('[name="password_confirmation"]').val()
+                    && ($form.find('[name="password"]').val() || $form.find('[name="password_confirmation"]').val())) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Password Mismatch',
+                        text: 'Please make sure both new password fields match.'
                     });
                     return;
                 }

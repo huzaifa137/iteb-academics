@@ -92,6 +92,24 @@
             cursor: not-allowed;
         }
 
+        .portal-control {
+            background: #fff;
+            border: 1px solid #dfe7e2;
+            border-radius: 12px;
+            padding: 14px 18px;
+            margin: -6px 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, .04);
+        }
+
+        .portal-control p { margin: 3px 0 0; color: #64748b; font-size: 12px; }
+        .portal-control-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .portal-control-actions form { margin: 0; }
+
         .bs-table { width: 100%; font-size: 13px; border-collapse: collapse; margin-top: 10px; text-align: left; }
         .bs-table th, .bs-table td { padding: 6px 8px; border-bottom: 1px solid #e9ecef; }
         .bs-table th { background: #f6f8f7; font-weight: 700; }
@@ -574,6 +592,63 @@
                         </span>
                     @endif
                 </div>
+            </div>
+        </div>
+
+        <div class="portal-control">
+            <div>
+                <strong><i class="fas fa-school mr-1"></i>School portal:
+                    @if($schoolPortalMode === 'review')
+                        <span class="badge badge-info">Review only</span>
+                    @elseif($schoolPortalMode === 'closed')
+                        <span class="badge badge-danger">Temporarily closed</span>
+                    @else
+                        <span class="badge badge-success">Fully open</span>
+                    @endif
+                </strong>
+                <p>
+                    @if($schoolPortalMode === 'review')
+                        Schools can review, edit, and confirm submitted student information only.
+                    @elseif($schoolPortalMode === 'closed')
+                        School logins and active school sessions are blocked until the portal is reopened.
+                    @else
+                        Schools have access to their normal portal pages.
+                    @endif
+                </p>
+                @if(session('success'))
+                    <div class="text-success mt-1" role="status">{{ session('success') }}</div>
+                @endif
+            </div>
+            <div class="portal-control-actions">
+                @if($schoolPortalMode !== 'review')
+                    <form method="POST" action="{{ route('admin.school.portal.mode') }}">
+                        @csrf
+                        <input type="hidden" name="mode" value="review">
+                        <button class="btn btn-success btn-sm" type="submit">
+                            <i class="fas fa-clipboard-check mr-1"></i>Open for school review
+                        </button>
+                    </form>
+                @endif
+
+                @if($schoolPortalMode !== 'open')
+                    <form method="POST" action="{{ route('admin.school.portal.mode') }}">
+                        @csrf
+                        <input type="hidden" name="mode" value="open">
+                        <button class="btn btn-outline-success btn-sm" type="submit">
+                            <i class="fas fa-door-open mr-1"></i>Open full school portal
+                        </button>
+                    </form>
+                @endif
+
+                @if($schoolPortalMode !== 'closed')
+                    <form method="POST" action="{{ route('admin.school.portal.mode') }}" id="closeSchoolPortalForm">
+                        @csrf
+                        <input type="hidden" name="mode" value="closed">
+                        <button class="btn btn-outline-danger btn-sm" type="submit">
+                            <i class="fas fa-door-closed mr-1"></i>Close schools portal
+                        </button>
+                    </form>
+                @endif
             </div>
         </div>
 
@@ -1077,6 +1152,26 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
    <script>
+    $('#closeSchoolPortalForm').on('submit', function (event) {
+        const form = this;
+        if (form.dataset.confirmed === 'true') return;
+
+        event.preventDefault();
+        Swal.fire({
+            title: 'Close the school portal?',
+            text: 'The school portal will be temporarily closed during this marking period. It will be open after the examination results are released. Active school sessions will be signed out.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Close portal',
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#287C44',
+        }).then(function (result) {
+            if (!result.isConfirmed) return;
+            form.dataset.confirmed = 'true';
+            form.submit();
+        });
+    });
+
     // ── Tab switching ─────────────────────────────────────────────────────────────
     $(document).on('click', '.tab-btn[data-tab]', function () {
         $('.tab-btn[data-tab]').removeClass('active');

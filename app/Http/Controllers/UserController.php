@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\PermissionHelper;
 use App\Models\password_reset_table;
 use App\Models\User;
+use App\Services\SchoolPortalSettings;
 use DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Http\Request;
@@ -324,6 +326,83 @@ class UserController extends Controller
         return view('users.login');
     }
 
+    public function showFirstLoginPasswordChange(Request $request)
+    {
+        $user = $this->getFirstLoginPasswordChangeUser($request);
+
+        if (!$user) {
+            return redirect()->route('users.login')->with('fail', 'Please sign in to continue.');
+        }
+
+        if (!$user->must_change_password) {
+            return redirect(PermissionHelper::landingPath($user->id) ?? route('users.login'));
+        }
+
+        return view('users.first-login-password');
+    }
+
+    public function storeFirstLoginPasswordChange(Request $request)
+    {
+        $user = $this->getFirstLoginPasswordChangeUser($request);
+
+        if (!$user) {
+            return redirect()->route('users.login')->with('fail', 'Please sign in to continue.');
+        }
+
+        if (!$user->must_change_password) {
+            return redirect(PermissionHelper::landingPath($user->id) ?? route('users.login'));
+        }
+
+        $validated = $request->validate([
+            'password' => [
+                'required',
+                'string',
+                'min:6',
+                'regex:/[A-Z]/',
+                'regex:/[a-z]/',
+                'regex:/[0-9]/',
+                'regex:/[@$!%*?&#]/',
+                'confirmed',
+            ],
+            'password_confirmation' => 'required|string',
+        ]);
+
+        if (Hash::check($validated['password'], $user->password)) {
+            return back()
+                ->withErrors(['password' => 'Choose a password different from your temporary password.'])
+                ->withInput();
+        }
+
+        $user->password = Hash::make($validated['password']);
+        $user->must_change_password = false;
+        $user->save();
+
+        $landingPath = PermissionHelper::landingPath($user->id);
+        if (!$landingPath) {
+            $request->session()->forget(['LoggedStudent', 'LoggedUserRole']);
+
+            return redirect()->route('users.login')->with(
+                'fail',
+                'Your password has been changed, but no system modules are assigned to this account.'
+            );
+        }
+
+        return redirect($landingPath)->with('success', 'Your password has been changed.');
+    }
+
+    private function getFirstLoginPasswordChangeUser(Request $request): ?User
+    {
+        if ($request->session()->get('LoggedUserRole') !== 'admin') {
+            return null;
+        }
+
+        return User::query()
+            ->whereKey($request->session()->get('LoggedStudent'))
+            ->where('user_role', 'admin')
+            ->where('is_active', true)
+            ->first();
+    }
+
     public function courseInformation(Request $request)
     {
         return view('users.login');
@@ -419,6 +498,20 @@ class UserController extends Controller
             ], 422);
         }
 
+        $redirectUrl = match ($user->user_role) {
+            'student' => '/student/dashboard',
+            'admin' => PermissionHelper::landingPath($user->id),
+            default => '/student/dashboard',
+        };
+
+        if ($user->user_role === 'admin' && !$user->must_change_password && !$redirectUrl) {
+            return response()->json([
+                'errors' => [
+                    'username' => ['No system modules are assigned to this account. Contact a system administrator.'],
+                ],
+            ], 403);
+        }
+
         $user->update([
             'last_login_at' => now(),
         ]);
@@ -428,18 +521,14 @@ class UserController extends Controller
         // Set session based on role
         $this->setUserSession($request, $user);
 
-        // Determine redirect URL based on role
-        $redirectUrl = match ($user->user_role) {
-            'student' => '/student/dashboard',
-            'admin' => '/student/dashboard',
-            // 'admin' => '/admin/dashboard',
-            default => '/student/dashboard',
-        };
-
         return response()->json([
             'status' => true,
-            'message' => 'Login successful',
-            'redirect' => $redirectUrl,
+            'message' => $user->must_change_password
+                ? 'Please change your temporary password to continue.'
+                : 'Login successful',
+            'redirect' => $user->must_change_password
+                ? route('users.first-login-password')
+                : $redirectUrl,
         ]);
     }
 
@@ -448,6 +537,15 @@ class UserController extends Controller
      */
     private function authenticateSchool(Request $request)
     {
+        $schoolPortalMode = SchoolPortalSettings::mode();
+        if ($schoolPortalMode === SchoolPortalSettings::MODE_CLOSED) {
+            return response()->json([
+                'errors' => [
+                    'username' => [SchoolPortalSettings::CLOSED_MESSAGE],
+                ],
+            ], 423);
+        }
+
         // Find the school by center number (ID)
         $school = House::where('Number', $request->username)
             ->orWhere('House', $request->username)
@@ -498,7 +596,9 @@ class UserController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'School login successful',
-            'redirect' => '/school/dashboard', // You'll need to create this route
+            'redirect' => $schoolPortalMode === SchoolPortalSettings::MODE_REVIEW
+                ? route('school.submitted.students')
+                : route('school.dashboard'),
         ]);
     }
 

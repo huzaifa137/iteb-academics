@@ -133,10 +133,10 @@
                                         style="background-color: #287C44; color: #fff;">
                                         <i class="fas fa-file-pdf me-1"></i> Export PDF
                                     </button>
-                                    <button type="button" id="exportAllSchoolsBtn" class="btn btn-sm btn-outline-success">
+                                    <button type="button" id="exportAllSchoolsBtn" class="btn btn-sm btn-outline-success" >
                                         <i class="fas fa-school me-1"></i> All Schools &ndash; Selected Subject
                                     </button>
-                                    <button type="button" id="exportAllSubjectsBtn" class="btn btn-sm btn-outline-dark">
+                                    <button type="button" id="exportAllSubjectsBtn" class="btn btn-sm btn-outline-dark" >
                                         <i class="fas fa-layer-group me-1"></i> All Schools &ndash; All Subjects
                                     </button>
                                 </div>

@@ -199,6 +199,11 @@
                                                                         value="{{ $result['grade'] }}">
                                                                     <input type="hidden" name="results[{{ $studentId }}][classification]"
                                                                         value="{{ $result['classification'] }}">
+                                                                    @if (!empty($result['adjusted']))
+                                                                        <input type="hidden" name="results[{{ $studentId }}][is_adjusted]" value="1">
+                                                                        <input type="hidden" name="results[{{ $studentId }}][original_percentage]" value="{{ $result['original_percentage'] }}">
+                                                                        <input type="hidden" name="results[{{ $studentId }}][adjustment_rule_id]" value="{{ $result['adjustment_rule_id'] }}">
+                                                                    @endif
                                                                 </td>
                                                                 <td>{{ Helper::parseStudentId($studentId, 'student') }}</td>
                                                                 <td>{{ Helper::parseStudentId($studentId, 'school') }}</td>
@@ -209,7 +214,15 @@
                                                                         <span class="badge bg-danger text-white">♀ Female</span>
                                                                     @endif
                                                                 </td>
-                                                                <td>
+                                                                @php
+                                                                    $isStaff = session()->has('LoggedStudent');
+                                                                    $isCheated = !empty($result['cheated']);
+                                                                    $maskRow = $isCheated && !$isStaff;
+                                                                @endphp
+                                                                <td @if($isCheated) style="background:#fdecea" @endif>
+                                                                    @if ($isCheated)
+                                                                        <span class="badge bg-danger text-white">CHEATED EXAM</span>
+                                                                    @else
                                                                     <span class="badge 
                                                                                                 @if ($result['percentage'] >= 80) bg-success
                                                                                                 @elseif($result['percentage'] >= 70) bg-primary text-white
@@ -219,10 +232,26 @@
                                                                                              ">
                                                                         {{ $result['percentage'] }}%
                                                                     </span>
+                                                                    @endif
+                                                                    @if (!empty($result['adjusted']))
+                                                                        <small class="d-block text-primary" title="Lifted by a borderline rule">
+                                                                            <i class="fas fa-arrow-up"></i> Adjusted from {{ $result['original_percentage'] }}%
+                                                                        </small>
+                                                                    @endif
+                                                                    @if (!empty($result['cheated_partial']))
+                                                                        <small class="d-block text-danger fw-bold">
+                                                                            {{ $isStaff ? 'Some papers cancelled' : 'Cheated in some papers' }}
+                                                                        </small>
+                                                                    @endif
                                                                 </td>
-                                                                <td>
-                                                                    <strong>{{ $result['grade'] }}</strong>
-                                                                    <small class="d-block text-muted">{{ $result['grade_comment'] }}</small>
+                                                                <td @if($isCheated) style="background:#fdecea" @endif>
+                                                                    @if ($isCheated)
+                                                                        <strong class="text-danger">CHEATED</strong>
+                                                                        <small class="d-block text-danger">Examination malpractice</small>
+                                                                    @else
+                                                                        <strong>{{ $result['grade'] }}</strong>
+                                                                        <small class="d-block text-muted">{{ $result['grade_comment'] }}</small>
+                                                                    @endif
                                                                 </td>
 
                                                                 {{-- Update your button in the table --}}
@@ -230,6 +259,8 @@
                                                                     <button type="button" class="btn btn-sm btn-info view-details"
                                                                         data-bs-toggle="modal" data-bs-target="#studentDetailsModal"
                                                                         data-student-id="{{ $studentId }}"
+                                                                        data-cheated="{{ $isCheated ? 1 : 0 }}"
+                                                                        data-masked="{{ $maskRow ? 1 : 0 }}"
                                                                         data-marks-details='{{ json_encode($result['marks_details']) }}'
                                                                         data-total-marks="{{ $result['total_marks'] }}"
                                                                         data-total-possible="{{ $result['total_possible'] }}"
@@ -398,6 +429,7 @@
                                     grade_comment: '{{ $result['grade_comment'] }}',
                                     classification: '{{ $result['classification'] }}',
                                     classification_comment: '{{ $result['classification_comment'] }}',
+                                    cheated: {{ !empty($result['cheated']) ? 'true' : 'false' }},
                                     marks_details: @json($result['marks_details'])
                                 };
                             @endforeach
@@ -716,12 +748,29 @@
                 const gradeComment = $(this).data('grade-comment');
                 const classification = $(this).data('classification');
                 const classificationComment = $(this).data('classification-comment');
+                const cheated = Number($(this).data('cheated')) === 1;
+                const masked = Number($(this).data('masked')) === 1;
 
-                console.log('Student ID:', studentId);
-                console.log('Marks Details:', marksDetails); // Debug: see marks structure
+                // School portal: a cheated student's marks are not available at all
+                if (masked) {
+                    $('#modalContent').html(`
+                        <h6 class="mb-3">Student Index Number : <strong>${studentId}</strong></h6>
+                        <div class="alert alert-danger mb-0 text-center py-4">
+                            <i class="fas fa-ban fa-2x d-block mb-2"></i>
+                            <strong>CHEATED EXAM</strong><br>
+                            This candidate's results were cancelled for examination malpractice.
+                        </div>`);
+                    const mEl = document.getElementById('studentDetailsModal');
+                    new bootstrap.Modal(mEl).show();
+                    mEl.addEventListener('hidden.bs.modal', function () {
+                        document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+                        document.body.classList.remove('modal-open');
+                    }, { once: true });
+                    return;
+                }
 
                 // Build modal content
-                let modalContent = `
+                let modalContent = (cheated ? `<div class="alert alert-danger py-2"><i class="fas fa-ban me-1"></i> <strong>CHEATED EXAM</strong> &ndash; marks were cancelled for malpractice.</div>` : '') + `
                                                         <h6 class="mb-3">Student Index Number : <strong>${studentId}</strong></h6>
                                                         <div class="table-responsive">
                                                             <table class="table table-bordered">
@@ -768,9 +817,15 @@
                     marksDetails.forEach(mark => {
                         // subject_name is now included directly in the mark object from the controller
                         const subjectName = mark.subject_name || 'Unknown Subject';
-                        const markValue = mark.mark || 'N/A';
+                        let markValue;
+                        if (mark.cancelled) {
+                            const was = (mark.original_mark !== undefined && mark.original_mark !== null) ? ` (was ${mark.original_mark})` : '';
+                            markValue = `<span class="text-danger fw-bold">${mark.mark === null ? 'Cheated' : '0 &ndash; cancelled' + was}</span>`;
+                        } else {
+                            markValue = (mark.mark === null || mark.mark === undefined) ? 'N/A' : mark.mark;
+                        }
 
-                        modalContent += `<tr><td>${subjectName}</td><td>${markValue}</td></tr>`;
+                        modalContent += `<tr${mark.cancelled ? ' style="background:#fdecea"' : ''}><td>${subjectName}</td><td>${markValue}</td></tr>`;
                     });
                 } else {
                     modalContent +=

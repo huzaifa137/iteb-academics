@@ -30,6 +30,7 @@ class StudentRegistration extends Model
         'district_ar',
         'entry_date',
         'submitted_at',
+        'school_confirmed_at',
         'is_locked',
         'status',
         'admin_remarks',
@@ -39,6 +40,7 @@ class StudentRegistration extends Model
         'date_of_birth' => 'date:Y-m-d',
         'entry_date' => 'date:Y-m-d',
         'submitted_at' => 'datetime',
+        'school_confirmed_at' => 'datetime',
         'is_locked' => 'boolean',
     ];
 

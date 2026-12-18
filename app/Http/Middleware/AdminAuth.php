@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Middleware;
 
+use App\Services\SchoolPortalSettings;
 use Closure;
 use Illuminate\Http\Request;
 use Session;
@@ -63,7 +64,27 @@ class AdminAuth
                 $request->routeIs('auth-user-check')
             )
         ) {
-            return redirect('/school/dashboard');
+            $mode = SchoolPortalSettings::mode();
+            if ($mode === SchoolPortalSettings::MODE_CLOSED) {
+                session()->forget([
+                    'LoggedSchool',
+                    'LoggedSchoolCode',
+                    'LoggedSchoolName',
+                    'LoggedSchoolNameAr',
+                    'LoggedUserRole',
+                ]);
+
+                if (!$request->routeIs('auth-user-check')) {
+                    return redirect('/users/login')
+                        ->with('fail', SchoolPortalSettings::CLOSED_MESSAGE);
+                }
+            } else {
+                $destination = $mode === SchoolPortalSettings::MODE_REVIEW
+                    ? route('school.submitted.students')
+                    : route('school.dashboard');
+
+                return redirect($destination);
+            }
         }
 
         $response = $next($request);

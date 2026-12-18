@@ -42,6 +42,8 @@ class User extends Authenticatable
         'profile_id',
         'country',
         'is_active',
+        'must_change_password',
+        'is_super_admin',
     ];
 
     /**
@@ -62,6 +64,8 @@ class User extends Authenticatable
 
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'must_change_password' => 'boolean',
+        'is_super_admin' => 'boolean',
     ];
 
     public function roles()

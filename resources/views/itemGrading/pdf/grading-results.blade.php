@@ -481,6 +481,11 @@
                             {{ ucfirst($studentSex) }}
                         </span>
                     </td>
+                    @if (!empty($result['cheated']))
+                        <td class="text-center" style="background:#fdecea;color:#d92d20;font-weight:bold;">CHEATED EXAM</td>
+                        <td style="background:#fdecea;color:#d92d20;"><strong>CHEATED</strong></td>
+                        <td style="background:#fdecea;color:#d92d20;">&mdash;</td>
+                    @else
                     <td class="text-center">
                         <span class="grade-badge {{ $gradeClass }}">
                             {{ number_format($percentage, 2) }}%
@@ -488,6 +493,7 @@
                     </td>
                     <td><strong>{{ $result['grade'] }}</strong></td>
                     <td>{{ $result['classification'] ?? 'N/A' }}</td>
+                    @endif
                 </tr>
             @endforeach
         </tbody>

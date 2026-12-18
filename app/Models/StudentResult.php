@@ -19,7 +19,11 @@ class StudentResult extends Model
         'percentage',
         'grade',
         'classification',
-        'level'
+        'level',
+        'original_percentage',
+        'is_adjusted',
+        'adjustment_rule_id',
+        'is_cheated'
     ];
 
     public function student()

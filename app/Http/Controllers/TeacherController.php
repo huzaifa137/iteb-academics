@@ -120,18 +120,11 @@ class TeacherController extends Controller
 
     public function updateteacherProfile($id)
     {
+        $teacher = User::with('roles')->findOrFail($id);
+        $roles = Role::orderBy('name')->get();
+        $userRoles = $teacher->roles->pluck('id')->all();
 
-
-        $user = DB::table('users')->where('id', $id)->first();
-        // $roles = Role::all();
-        $userModel = User::find($id);
-        // $userRoles = $userModel ? $userModel->roles->pluck('id')->toArray() : [];
-
-        $teacher = DB::table('users')
-            ->where('id', $id)
-            ->first();
-
-        return view('users.update-user-info', compact('teacher'));
+        return view('users.update-user-info', compact('teacher', 'roles', 'userRoles'));
     }
 
     public function storeUpdatedTeacherProfile(Request $request, Teacher $teacher)

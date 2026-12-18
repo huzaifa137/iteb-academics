@@ -72,7 +72,7 @@ Route::get('/generate-school-passwords', function () {
     dd('Passwords generated for all schools successfully');
 
 
-});
+})->middleware('StudentAuth');
 
 Route::get('/logout', function () {
     if (session()->has('LoggedAdmin')) {
@@ -87,6 +87,11 @@ Route::get('/coming-soon', function () {
 })->name('coming.soon');
 
 Route::controller(UserController::class)->group(function () {
+    Route::get('/users/first-login-password', 'showFirstLoginPasswordChange')
+        ->name('users.first-login-password');
+    Route::post('/users/first-login-password', 'storeFirstLoginPasswordChange')
+        ->name('users.first-login-password.store');
+
     Route::group(['prefix' => '/users'], function () {
         Route::get('/user-logout', 'userLogout')->name('user-logout');
         Route::post('/admin-logout', 'adminLogout')->name('admin-logout');
@@ -205,7 +210,7 @@ Route::controller(StudentController::class)->group(function () {
     Route::get('/select-current-school', 'selectCurrentSchool')->name('select.current.school');
 });
 
-Route::controller(SchoolController::class)->group(function () {
+Route::controller(SchoolController::class)->middleware('StudentAuth')->group(function () {
     Route::get('create-school', 'createSchool')->name('school.create-school');
     Route::get('term-dates/{schoolId}', 'termDates')->name('school.term-dates');
     Route::get('all-schools', 'allSchools')->name('school.allSchools');
@@ -238,7 +243,7 @@ Route::controller(SchoolController::class)->group(function () {
     Route::post('/store-term-dates', 'storeTermDate')->name('term-dates.store');
 });
 
-Route::controller(TeacherController::class)->group(function () {
+Route::controller(TeacherController::class)->middleware('StudentAuth')->group(function () {
     Route::get('add-teachers', 'addTeachers')->name('school.add-teachers');
     Route::get('/teachers', 'allTeachers')->name('teachers.all');
     Route::get('/school-teachers', 'schoolTeachers')->name('school.teachers');
@@ -257,7 +262,6 @@ Route::controller(UserRightsAndPreviledges::class)->group(function () {
         Route::group(['prefix' => '/user-rights-and-previledges'], function () {
             Route::get('/setup', 'setup')->name('all.roles.setup');
             Route::get('/all-roles', 'allRoles')->name('all.users.roles');
-            Route::get('/all-permissions', 'allPermissions')->name('all.users.permissions');
             Route::get('/assign-permissions', 'assignPermissions')->name('assign.users.permissions');
 
             Route::get('add-users', 'addUsers')->name('add-users');
@@ -273,15 +277,11 @@ Route::controller(UserRightsAndPreviledges::class)->group(function () {
         Route::put('/roles/{id}', 'updateRole');
 
         Route::post('/store-role', 'storeRole')->name('store.role');
-        Route::post('/store-permission-role', 'storePermissionRole')->name('store.permission.role');
         Route::post('/permissions/store-multiple', 'storeMultiplePermissions')->name('store.multiple.permissions');
 
         Route::delete('/roles/{id}', 'deleteRole');
-        Route::delete('/permissions/delete', 'destroyGroup')->name('permissions.delete');
         Route::delete('/user/{userId}', 'deleteUser')->name('user.delete');
 
-        Route::post('/assign-permissions/{roleId}', 'storeRolePermissions')->name('storeRolePermissions');
-        Route::post('/remove-permissions/{roleId}/remove', 'removePermission');
         Route::post('/assign-user-to-role', 'assignUserToRole')->name('assignUserToRole');
         Route::post('/remove-user-from-role', 'removeUserFromRole')->name('removeUserFromRole');
 
@@ -421,7 +421,7 @@ Route::controller(ItebController::class)->group(function () {
     Route::group(['middleware' => ['StudentAuth']], function () {
 
         Route::get('/search-iteb-students', 'searchItebStudents')->name('search.iteb.students');
-        Route::get('/enter-marks', 'enterMarks')->name('enter.marks');
+        // Route::get('/enter-marks', 'enterMarks')->name('enter.marks');
 
         Route::get('/class-allocation', 'enterMarks');
         Route::get('/class-allocation/filter', 'filter')->name('class.allocation.filter');
@@ -451,11 +451,11 @@ Route::controller(ItebController::class)->group(function () {
     Route::get('/contact', 'contact')->name('contact.us');
     Route::post('/contact', 'contactSubmit')->name('contact.submit');
 
-    Route::post('iteb/exam-statistics/download', 'downloadExamStatistics')->name('iteb.exam.statistics.download');
-    Route::post('iteb/exam-statistics/download-excel', 'downloadExamStatisticsExcel')->name('iteb.exam.statistics.download.excel');
-    Route::post('iteb/exam-statistics/download-pdf', 'downloadExamStatisticsPdf')->name('iteb.exam.statistics.download.pdf');
-    Route::post('exam-statistics/download/students', 'downloadStudentsReport')->name('iteb.exam.statistics.download.students');
-    Route::post('exam-statistics/download/schools', 'downloadSchoolsReport')->name('iteb.exam.statistics.download.schools');
+    Route::post('iteb/exam-statistics/download', 'downloadExamStatistics')->middleware('StudentAuth')->name('iteb.exam.statistics.download');
+    Route::post('iteb/exam-statistics/download-excel', 'downloadExamStatisticsExcel')->middleware('StudentAuth')->name('iteb.exam.statistics.download.excel');
+    Route::post('iteb/exam-statistics/download-pdf', 'downloadExamStatisticsPdf')->middleware('StudentAuth')->name('iteb.exam.statistics.download.pdf');
+    Route::post('exam-statistics/download/students', 'downloadStudentsReport')->middleware('StudentAuth')->name('iteb.exam.statistics.download.students');
+    Route::post('exam-statistics/download/schools', 'downloadSchoolsReport')->middleware('StudentAuth')->name('iteb.exam.statistics.download.schools');
 
 });
 
@@ -531,6 +531,8 @@ Route::controller(SchoolsController::class)->group(function () {
             Route::get('/submitted-students/data', 'getSubmittedStudents')->name('school.submitted.students.data');
             Route::get('/submitted-students/{id}/pdf', 'downloadSubmittedStudentPDF')->name('school.submitted.student.pdf');
             Route::post('/submitted-students/pdf', 'downloadSubmittedStudentsPDF')->name('school.submitted.students.pdf');
+            Route::post('/submitted-students/{id}/confirm', 'confirmSubmittedStudent')->name('school.submitted.students.confirm');
+            Route::post('/submitted-students/confirm-selected', 'confirmSelectedSubmittedStudents')->name('school.submitted.students.confirm.selected');
             Route::get('/school-students/export/pdf', 'exportSchoolStudentsPDF')->name('school.students.export.pdf');
 
         });
@@ -545,6 +547,7 @@ Route::controller(SchoolsController::class)->group(function () {
             Route::match(['get', 'post'], '/admin/student-approvals/sync-photo-status', 'adminSyncPhotoStatuses')->name('admin.sync.photo.status');
             Route::match(['get', 'post'], '/admin/student-approvals/bulk-submit', 'adminBulkSubmitReady')->name('admin.bulk.submit');
             Route::get('/admin/student-approvals/export-ready-pdf', 'adminExportReadyStudentsPDF')->name('admin.export.ready.pdf');
+            Route::post('/admin/student-approvals/portal-mode', 'updateSchoolPortalMode')->name('admin.school.portal.mode');
             Route::get('/admin/student-approvals/{schoolPrefix}', 'adminSchoolApprovalDetail')->name('admin.student.approvals.detail');
             Route::post('/admin/student-approvals/update-status', 'adminUpdateApprovalStatus')->name('admin.update.approval.status');
             Route::post('/admin/student-approvals/approve-all', 'adminApproveAllPending')->name('admin.approve.all.pending');
@@ -554,7 +557,7 @@ Route::controller(SchoolsController::class)->group(function () {
     Route::post('/school-passwords/export-all-pdf', 'exportAllPasswordsPDF')->name('school.passwords.export-all-pdf');
 });
 
-Route::controller(AcademicYearController::class)->group(function () {
+Route::controller(AcademicYearController::class)->middleware('StudentAuth')->group(function () {
 
     Route::get('/academic-years', 'index')->name('academic.years');
     Route::post('/academic-years/store', 'store')->name('academic.years.store');
@@ -565,7 +568,7 @@ Route::controller(AcademicYearController::class)->group(function () {
 });
 
 
-Route::prefix('admin')->controller(SchoolsController::class)->group(function () {
+Route::prefix('admin')->controller(SchoolsController::class)->middleware('StudentAuth')->group(function () {
 
     Route::get('/student-approvals', 'adminStudentApprovals');
     Route::get('/student-approvals/{schoolPrefix}', 'adminSchoolApprovalDetail');
@@ -592,6 +595,7 @@ Route::prefix('admin')->controller(SchoolsController::class)->group(function () 
 Route::prefix('school-recognition')
     ->controller(SchoolRecognitionCertificateController::class)
     ->name('school.recognition.')
+    ->middleware('StudentAuth')
     ->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/issue', 'create')->name('create');
@@ -609,5 +613,6 @@ Route::get(
     ->name('school.recognition.view')
     ->middleware('SchoolAuth');
 
-Route::get('houses/create', [HouseController::class, 'create'])->name('houses.create');
-Route::post('houses/store', [HouseController::class, 'store'])->name('houses.store');
+Route::get('houses/create', [HouseController::class, 'create'])->middleware('StudentAuth')->name('houses.create');
+Route::post('houses/store', [HouseController::class, 'store'])->middleware('StudentAuth')->name('houses.store');
+require __DIR__.'/marking.php';

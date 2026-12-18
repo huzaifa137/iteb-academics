@@ -3,15 +3,12 @@
 namespace App\Http\Controllers;
 
 use DB;
-use Mail;
 use App\Models\User;
 use App\Models\Teacher;
 use App\Models\Role;
-use App\Models\Permission;
-use App\Models\PermissionRole;
 use Illuminate\Http\Request;
-use App\Models\password_reset_table;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class UserRightsAndPreviledges extends Controller
 {
@@ -34,181 +31,102 @@ class UserRightsAndPreviledges extends Controller
 
     public function storeRole(Request $request)
     {
-
         $validated = $request->validate([
             'name' => 'required|string|max:255|unique:roles,name',
-            'scope' => 'required',
         ]);
 
-        Role::create($validated);
+        Role::create([
+            'name' => $validated['name'],
+            'scope' => 'system',
+        ]);
 
         return response()->json(['success' => true, 'message' => 'Role created successfully.']);
     }
 
-    public function allPermissions()
+    public function storeMultiplePermissions(Request $request)
     {
-        $permissions = DB::table('permissions')
-            ->select('name', 'scope', DB::raw('GROUP_CONCAT(feature) as features'))
-            ->groupBy('name', 'scope')
-            ->orderBy('scope', 'desc')
-            ->get();
-
-        return view('UserRights.create-permissions', compact('permissions'));
-    }
-
-
-    public function storePermissionRole(Request $request)
-    {
-        $request->validate([
-            'permission_feature' => 'required',
-            'scope' => 'required',
+        $data = $request->validate([
+            'role_id' => 'required|integer|exists:roles,id',
+            'permissions' => 'present|array',
+            'permissions.*.feature' => 'required|string|max:255',
         ]);
 
-        $permission_exists = Permission::where('name', $request->permission_feature)
-            ->where('scope', $request->scope)
-            ->exists();
+        $roleId = (int) $data['role_id'];
+        $selected = [];
+        $allowedActions = ['add', 'view', 'edit', 'delete'];
 
-        if ($permission_exists) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Permission was already created.',
-            ], 409);
-        }
+        foreach ($data['permissions'] as $item) {
+            $parts = explode('_', $item['feature'], 2);
+            $action = $parts[0] ?? '';
+            $moduleKey = $parts[1] ?? '';
 
-        $actions = ['add', 'view', 'delete', 'edit'];
-        $permissions = [];
+            if (
+                !in_array($action, $allowedActions, true)
+                || !array_key_exists($moduleKey, config('role_rights.modules', []))
+            ) {
+                return response()->json(['message' => 'Invalid permission selected.'], 422);
+            }
 
-        foreach ($actions as $action) {
-            $permissions[] = [
-                'feature' => $action . '_' . $request->permission_feature,
-                'name' => $request->permission_feature,
-                'scope' => $request->scope,
-                'created_at' => now(),
-                'updated_at' => now(),
+            $selected[] = [
+                'feature' => $item['feature'],
+                'name' => $moduleKey,
             ];
         }
 
-        Permission::insert($permissions);
-
-        return response()->json(['success' => true, 'message' => 'Permissions created successfully.']);
-    }
-
-    public function storeMultiplePermissions(Request $request)
-    {
-
-        $roleId = $request->role_id;
-
-        Permission::where('role_id', $roleId)->update(['is_marked' => false]);
-
-        foreach ($request->permissions as $item) {
-
-            $feature = $item['feature'];
-            $scope = $item['scope'];
-
-            [$action, $featureName] = explode('_', $feature, 2);
-
-            $RolePermissionCheck = PermissionRole::where('permission_id', $featureName)
-                ->where('permission_scope', $scope)
-                ->where('role_id', $roleId)->first();
-
-            $roleInfo = Role::find($roleId);
-            $permissionName = ucfirst(Helper::item_md_name($featureName));
-
-            if (!$RolePermissionCheck) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Role ({$roleInfo->name}) is not assigned ({$permissionName}) permission access."
-                ], 403);
-            }
-
-            $existingPermission = Permission::where('name', $featureName)
-                ->where('scope', $scope)
-                ->whereNull('role_id')
-                ->first();
-
-            if ($existingPermission) {
-
-                $existingPermission->update([
-                    'role_id' => $roleId,
-                    'is_marked' => true,
+        DB::transaction(function () use ($roleId, $selected) {
+            DB::table('permissions')
+                ->where('role_id', $roleId)
+                ->where('scope', 'system')
+                ->update([
+                    'is_marked' => false,
                     'updated_at' => now(),
                 ]);
-            } else {
 
-                Permission::updateOrCreate(
-                    [
-                        'feature' => $feature,
-                        'scope' => $scope,
-                        'name' => $featureName,
-                        'role_id' => $roleId,
-                    ],
-                    [
+            foreach ($selected as $permission) {
+                $where = [
+                    'feature' => $permission['feature'],
+                    'name' => $permission['name'],
+                    'scope' => 'system',
+                    'role_id' => $roleId,
+                ];
+                $existing = DB::table('permissions')->where($where)->first();
+
+                if ($existing) {
+                    DB::table('permissions')->where('id', $existing->id)->update([
                         'is_marked' => true,
                         'updated_at' => now(),
-                    ]
-                );
+                    ]);
+                } else {
+                    DB::table('permissions')->insert($where + [
+                        'is_marked' => true,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
             }
-        }
+        });
 
         return response()->json(['success' => true, 'message' => 'Permissions saved successfully.']);
     }
 
     public function assignPermissions()
     {
-        $roles = Role::orderBy('name', 'asc')->get();
-
-        $permissions = DB::table('permissions')
-            ->select('name', 'scope')
-            ->groupBy('name', 'scope')
-            ->orderBy('scope', 'desc')
+        $roles = Role::with('users')->orderBy('name', 'asc')->get();
+        $permissions = collect(config('role_rights.modules', []))
+            ->map(fn($label, $key) => (object) ['key' => $key, 'label' => $label])
+            ->values();
+        $users = User::where('user_role', 'admin')
+            ->orderBy('name')
             ->get();
 
         $permissionsByRole = DB::table('permissions')
             ->select('role_id', 'feature', 'is_marked')
+            ->where('scope', 'system')
+            ->whereNotNull('role_id')
             ->get()
             ->groupBy('role_id');
 
-        $users = User::all();
-
-        $rolePermissions = DB::table('permission_role')->get()->groupBy('role_id');
-
-        return view('UserRights.assign-permissions', compact('permissions', 'roles', 'permissionsByRole', 'users', 'rolePermissions'));
-    }
-
-
-    public function storeRolePermissions(Request $request, $roleId)
-    {
-        $request->validate([
-            'permissions' => 'required|array',
-            'permissions.*' => 'string',
-        ]);
-
-        $permissionId = $request->permissions[0];
-        $permissionScope = $request->permissions_scope[0];
-
-        $checkExistance = DB::table('permission_role')
-            ->where('permission_id', $permissionId)
-            ->where('role_id', $roleId)
-            ->where('permission_scope', $permissionScope)
-            ->first();
-
-        if (!$checkExistance) {
-            DB::table('permission_role')->insert([
-                'permission_id' => $permissionId,
-                'role_id' => $roleId,
-                'permission_scope' => $permissionScope,
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Permissions updated successfully!'
-            ]);
-        } else {
-            return response()->json([
-                'success' => false,
-                'message' => 'Permission already exists!'
-            ]);
-        }
+        return view('UserRights.assign-permissions', compact('permissions', 'roles', 'permissionsByRole', 'users'));
     }
 
     public function editRole($id)
@@ -223,10 +141,12 @@ class UserRightsAndPreviledges extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255|unique:roles,name,' . $role->id,
-            'scope' => 'required'
         ]);
 
-        $role->update($validated);
+        $role->update([
+            'name' => $validated['name'],
+            'scope' => 'system',
+        ]);
 
         return response()->json(['success' => true, 'message' => 'Role updated successfully.']);
     }
@@ -236,62 +156,6 @@ class UserRightsAndPreviledges extends Controller
         Role::findOrFail($id)->delete();
 
         return response()->json(['success' => true]);
-    }
-
-    public function destroyGroup(Request $request)
-    {
-        $request->validate([
-            'name' => 'required|string',
-            'scope' => 'required|string',
-        ]);
-
-        $deleted = Permission::where('name', $request->name)
-            ->where('scope', $request->scope)
-            ->delete();
-
-        if ($deleted) {
-            return response()->json([
-                'status' => 'success',
-                'message' => 'Permission group deleted successfully.'
-            ]);
-        }
-
-        return response()->json([
-            'status' => 'error',
-            'message' => 'No matching permissions found.'
-        ], 404);
-    }
-
-    public function removePermission(Request $request, $roleId)
-    {
-
-        $roleId = $request->role_id;
-        $permissionId = $request->permission_id;
-        $permissionScope = $request->permission_scope;
-
-        $permissionRole = DB::table('permission_role')
-            ->where('permission_id', $permissionId)
-            ->where('role_id', $roleId)
-            ->where('permission_scope', $permissionScope)
-            ->first();
-
-        if ($permissionRole) {
-            DB::table('permission_role')
-                ->where('permission_id', $permissionId)
-                ->where('role_id', $roleId)
-                ->where('permission_scope', $permissionScope)
-                ->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Permission removed successfully!'
-            ]);
-        } else {
-            return response()->json([
-                'success' => false,
-                'message' => 'Permission not found!'
-            ]);
-        }
     }
 
     public function assignUserToRole(Request $request)
@@ -342,7 +206,7 @@ class UserRightsAndPreviledges extends Controller
 
     public function addUsers()
     {
-        $users = User::whereIn('user_role', [0, 1])->get();
+        $users = User::where('user_role', 'admin')->orderBy('name')->get();
         $roles = Role::all();
 
         return view('users.all-users', compact(['users', 'roles']));
@@ -350,45 +214,45 @@ class UserRightsAndPreviledges extends Controller
 
     public function storeNewUser(Request $request)
     {
-
         $validated = $request->validate([
-            'username' => 'required|string|max:255',
+            'username' => 'required|string|max:255|unique:users,username',
             'firstname' => 'required|string|max:255',
-            'othername' => 'nullable|string|max:255',
             'phonenumber' => 'required|string|max:20',
             'gender' => 'nullable|in:male,female',
-            'email' => 'required',
+            'email' => 'required|email|max:255|unique:users,email',
+            'password' => [
+                'required',
+                'string',
+                'min:6',
+                'regex:/[A-Z]/',
+                'regex:/[a-z]/',
+                'regex:/[0-9]/',
+                'regex:/[@$!%*?&#]/',
+                'confirmed',
+            ],
+            'password_confirmation' => 'required|string',
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'required|integer|distinct|exists:roles,id',
         ]);
 
-        $teacher = User::create($validated);
-
-        // Assign selected roles (if any)
-        if ($request->has('roles')) {
-            $teacher->roles()->attach($request->roles);
-        }
-        // ADMNISTRATOR ROLE STATUS ===> 0
-        // --------------------------------------
-
-        $token = Str::random(60);
-        $resetUrl = url('password/set-password', $token);
-
-        $post = new password_reset_table();
-
-        $post->email = $teacher->email;
-        $post->token = $resetUrl;
-        $post->created_at = now();
-
-        $post->save();
-
-        $data = [
-            'email' => $teacher->email,
-            'username' => $teacher->username,
-            'resetUrl' => $resetUrl,
-            'title' => 'Idaad & Thanawi Exam System SET PASSWORD',
+        $roleIds = $validated['roles'];
+        $userData = [
+            'name' => $validated['firstname'],
+            'username' => $validated['username'],
+            'firstname' => $validated['firstname'],
+            'phonenumber' => $validated['phonenumber'],
+            'gender' => $validated['gender'] ?? null,
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'must_change_password' => true,
+            'user_role' => 'admin',
+            'profile_id' => null,
+            'is_active' => true,
         ];
 
-        Mail::send('emails.set_password', $data, function ($message) use ($data) {
-            $message->to($data['email'], $data['email'])->subject($data['title']);
+        DB::transaction(function () use ($userData, $roleIds) {
+            $user = User::create($userData);
+            $user->roles()->sync($roleIds);
         });
 
         return response()->json(['message' => 'User added successfully']);
@@ -396,18 +260,56 @@ class UserRightsAndPreviledges extends Controller
 
     public function updateUserInformation(Request $request)
     {
+        $user = User::findOrFail($request->input('user_id'));
+
         $validated = $request->validate([
-            'username' => 'required|string|max:255',
-            'email' => 'required|email',
             'user_id' => 'required|exists:users,id',
+            'username' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('users', 'username')->ignore($user->id),
+            ],
+            'firstname' => 'required|string|max:255',
+            'phonenumber' => 'required|string|max:20',
+            'gender' => 'nullable|in:male,female',
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($user->id),
+            ],
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'required|integer|distinct|exists:roles,id',
+            'password' => [
+                'nullable',
+                'string',
+                'min:6',
+                'regex:/[A-Z]/',
+                'regex:/[a-z]/',
+                'regex:/[0-9]/',
+                'regex:/[@$!%*?&#]/',
+                'confirmed',
+            ],
+            'password_confirmation' => 'nullable|required_with:password|string',
         ]);
 
-        $user = User::findOrFail($validated['user_id']);
+        DB::transaction(function () use ($validated, $user) {
+            $user->name = $validated['firstname'];
+            $user->username = $validated['username'];
+            $user->firstname = $validated['firstname'];
+            $user->phonenumber = $validated['phonenumber'];
+            $user->gender = $validated['gender'] ?? null;
+            $user->email = $validated['email'];
 
-        unset($validated['user_id']);
+            if (!empty($validated['password'])) {
+                $user->password = Hash::make($validated['password']);
+                $user->must_change_password = true;
+            }
 
-        $user->update($validated);
-        $user->roles()->sync($request->roles ?? []);
+            $user->save();
+            $user->roles()->sync($validated['roles']);
+        });
 
         return response()->json(['message' => 'User information updated successfully']);
     }
@@ -438,11 +340,11 @@ class UserRightsAndPreviledges extends Controller
     public function changeStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|in:0,8,9,10'
+            'status' => 'required|in:0,1'
         ]);
 
         $user = User::findOrFail($id);
-        $user->account_status = $request->status;
+        $user->is_active = (bool) $request->status;
         $user->save();
 
         return response()->json(['message' => 'Status updated successfully.']);
